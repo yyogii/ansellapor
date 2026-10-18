@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { notifyAllAdmins } from "@/lib/notification";
 
 export async function submitLaporanHarian(formData: FormData) {
   let redirectUrl = "/dashboard/history";
@@ -142,6 +143,101 @@ export async function submitLaporanHarian(formData: FormData) {
         }
       }
     });
+
+    // --- LOGIKA CEK NOTIFIKASI SELESAI DIVISI & PROJECT ---
+    try {
+      // Ambil data user/teknisi untuk tahu divisinya
+      const currentUser = await db.user.findUnique({
+        where: { id: userId },
+        select: { nama: true, divisi: true },
+      });
+
+      // 1. Cek apakah ada tugas yang baru saja diselesaikan pada laporan ini
+      const submittedDetails = await db.detailLaporanPekerjaan.findMany({
+        where: {
+          laporanHarian: {
+            projectId,
+            teknisiId: userId,
+            tanggalLaporan: new Date(tanggal),
+          },
+        },
+        include: { masterPekerjaan: true },
+      });
+
+      const completedInThisReport = submittedDetails.filter(
+        (d) => d.isCompleted,
+      );
+
+      if (completedInThisReport.length > 0 && currentUser?.divisi) {
+        const divisiTeknisi = currentUser.divisi; // contoh: ELECTRICAL, CAGES, VENTILASI
+
+        // Ambil semua master pekerjaan untuk divisi ini di project tersebut
+        const allDivisiTasks = await db.masterPekerjaanProject.findMany({
+          where: { projectId, kategori: divisiTeknisi as any },
+        });
+
+        // Ambil SEMUA detail laporan yang pernah selesai untuk divisi ini di project ini
+        const allCompletedReportsForDivisi =
+          await db.detailLaporanPekerjaan.findMany({
+            where: {
+              isCompleted: true,
+              masterPekerjaan: { projectId, kategori: divisiTeknisi as any },
+            },
+          });
+
+        const completedDivisiIds = new Set(
+          allCompletedReportsForDivisi.map((d) => d.masterPekerjaanId),
+        );
+        const isDivisiComplete =
+          allDivisiTasks.length > 0 &&
+          allDivisiTasks.every((t) => completedDivisiIds.has(t.id));
+
+        // Jika SEMUA tugas di divisi tersebut sudah selesai, kirim notifikasi selesai divisi
+        if (isDivisiComplete) {
+          await notifyAllAdmins({
+            title: `Divisi ${divisiTeknisi} Selesai!`,
+            message: `Teknisi ${currentUser.nama} telah merampungkan seluruh pekerjaan untuk divisi ${divisiTeknisi} pada project ini.`,
+            link: "/admin/project",
+          });
+        }
+      }
+
+      // 2. Cek apakah SELURUH pekerjaan di project tersebut sudah 100% selesai
+      const allProjectTasks = await db.masterPekerjaanProject.findMany({
+        where: { projectId },
+      });
+
+      const allCompletedProjectDetails =
+        await db.detailLaporanPekerjaan.findMany({
+          where: {
+            isCompleted: true,
+            masterPekerjaan: { projectId },
+          },
+        });
+
+      const completedProjectTaskIds = new Set(
+        allCompletedProjectDetails.map((d) => d.masterPekerjaanId),
+      );
+      const isWholeProjectComplete =
+        allProjectTasks.length > 0 &&
+        allProjectTasks.every((t) => completedProjectTaskIds.has(t.id));
+
+      if (isWholeProjectComplete) {
+        // Ambil nama project untuk info notifikasi
+        const projectInfo = await db.project.findUnique({
+          where: { id: projectId },
+        });
+        const projectName = projectInfo?.nama || "Project";
+
+        await notifyAllAdmins({
+          title: "Project Selesai Sepenuhnya!",
+          message: `Seluruh pekerjaan pada project "${projectName}" telah 100% selesai dikerjakan oleh tim teknisi.`,
+          link: "/admin/project",
+        });
+      }
+    } catch (notifErr) {
+      console.error("Gagal memproses notifikasi progres selesai:", notifErr);
+    }
 
     revalidatePath("/dashboard");
     revalidatePath("/dashboard/history");

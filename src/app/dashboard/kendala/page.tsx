@@ -4,6 +4,7 @@ import KendalaListClient from "./KendalaListClient";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
+import { notifyAllAdmins } from "@/lib/notification";
 
 // Definisikan tipe data user/teknisi agar tidak error "implicitly has type 'any'"
 interface TeknisiType {
@@ -109,6 +110,8 @@ export default async function LaporanKendalaPage({
 
   // 5. Server action buat kendala dengan tipe data jelas
   const teknisiId = currentTeknisi.id;
+  const currentTeknisiNama = currentTeknisi.nama;
+
   async function handleCreateKendala(formData: {
     projectId: string;
     lokasi: string;
@@ -126,6 +129,16 @@ export default async function LaporanKendalaPage({
         tanggalLaporan: new Date(),
       },
     });
+
+    try {
+      await notifyAllAdmins({
+        title: "Laporan Kendala Baru",
+        message: `Teknisi ${currentTeknisiNama} melaporkan kendala di lokasi "${formData.lokasi}": "${formData.catatanKendala}"`,
+        link: "/admin/laporan", // Sesuaikan dengan halaman daftar kendala di panel admin
+      });
+    } catch (notifError) {
+      console.error("Gagal mengirim notifikasi admin:", notifError);
+    }
 
     revalidatePath(`/dashboard/kendala?projectId=${formData.projectId}`);
   }

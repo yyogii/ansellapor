@@ -14,6 +14,7 @@ import {
   Search,
 } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth";
+import NotificationBell from "@/components/NotificationBell";
 
 export default async function DashboardLayout({
   children,
@@ -381,28 +382,7 @@ export default async function DashboardLayout({
           <div className="ml-4 flex shrink-0 items-center gap-3">
             {/* NOTIFICATION */}
 
-            <button
-              type="button"
-              className="
-                relative flex h-9 w-9
-                items-center justify-center
-                rounded-xl
-                border border-slate-200
-                bg-white
-                text-slate-500
-                shadow-sm
-                transition-all
-                hover:border-[#800020]/30
-                hover:bg-[#800020]/5
-                hover:text-[#800020]
-              "
-            >
-              <Bell className="h-[16px] w-[16px]" />
-
-              <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-[#800020] text-[7px] font-black text-white">
-                3
-              </span>
-            </button>
+            <NotificationBell />
 
             {/* DIVIDER */}
 

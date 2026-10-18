@@ -45,6 +45,7 @@ model User {
   username  String   @unique
   password  String
   role      Role     @default(TEKNISI)
+  notifications Notification[]
   
   // Field khusus Teknisi
   divisi    Divisi?  // ELECTRICAL, CAGES, atau VENTILASI
@@ -210,4 +211,17 @@ model DetailLaporanPekerjaan {
   masterPekerjaan   MasterPekerjaanProject @relation(fields: [masterPekerjaanId], references: [id], onDelete: Cascade)
   
   isCompleted       Boolean                @default(false)
+}
+
+// 11. NOTIFICATION
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String   // ID user penerima (bisa Admin atau Teknisi)
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  link      String?  // Link opsional untuk mengarah langsung ke halaman terkait
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

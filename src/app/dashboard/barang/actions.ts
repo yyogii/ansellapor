@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { notifyAllAdmins } from "@/lib/notification";
 
 export async function submitBarangKurang(formData: FormData) {
   try {
@@ -57,6 +58,16 @@ export async function submitBarangKurang(formData: FormData) {
         status: "KURANG",
       },
     });
+
+    try {
+      await notifyAllAdmins({
+        title: "Pengajuan Barang Kurang Baru",
+        message: `Teknisi mengajukan kekurangan barang "${namaBarang}" (Jumlah: ${jumlah}) untuk project terkait.`,
+        link: "/admin/barang", // Sesuaikan link tujuan di panel admin jika diperlukan
+      });
+    } catch (notifError) {
+      console.error("Gagal mengirim notifikasi admin:", notifError);
+    }
 
     console.log("Pengajuan barang kurang berhasil disimpan.");
 
