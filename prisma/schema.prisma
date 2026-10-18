@@ -1,0 +1,213 @@
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// 1. ENUMERATIONS
+enum Role {
+  ADMIN
+  TEKNISI
+}
+
+enum Divisi {
+  ELECTRICAL
+  CAGES
+  VENTILASI
+}
+
+enum StatusBarang {
+  KURANG
+  TERSEDIA
+  SELESAI
+}
+
+enum StatusKendala {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+enum KategoriPekerjaan {
+  VENTILASI
+  ELECTRICAL
+  CAGES
+}
+
+// 2. USER (ADMIN & TEKNISI)
+model User {
+  id        String   @id @default(uuid())
+  nama      String
+  username  String   @unique
+  password  String
+  role      Role     @default(TEKNISI)
+  
+  // Field khusus Teknisi
+  divisi    Divisi?  // ELECTRICAL, CAGES, atau VENTILASI
+  jabatan   String?
+  noHp      String?
+  alamat    String?
+
+  // Relasi
+  laporanBarang      LaporanBarang[]
+  laporanKendala     LaporanKendala[]
+  laporanHarian      LaporanHarian[]
+  projectAssignments ProjectTechnician[] // Relasi penugasan ke project
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// 3. MASTER PEKERJAAN GLOBAL (Dikelola Admin di Menu Pengaturan/Master Data)
+model MasterPekerjaanGlobal {
+  id          String            @id @default(uuid())
+  kategori    KategoriPekerjaan // ELECTRICAL, CAGES, VENTILASI
+  subKategori String?           // Misal: KIPAS, COOLINGPAD, CURTAIN, DEFLECTOR (atau null jika tidak ada sub)
+  namaTugas   String            // Misal: Pemasangan Panel, Perakitan Frame, dll.
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// 4. PROJECT
+model Project {
+  id              String   @id @default(uuid())
+  nama            String
+  tipe            String
+  keterangan      String?
+  qty             String?
+  quotationNumber String   @unique
+  targetHari      Int
+  lokasi          String
+  lokasiDetail    String?  // Alamat lengkap detail project
+  status          String   @default("Aktif") // Aktif / Selesai
+  progress        Float    @default(0.0)    // Persentase progress project secara keseluruhan
+
+  // Kolom File PDF Project (Drawing & MPLK)
+  drawingPdfUrl   String?
+  mplkPdfUrl      String?
+
+  // Relasi
+  teknisiList     ProjectTechnician[] // Daftar teknisi yang ditugaskan ke project ini
+  laporanBarang   LaporanBarang[]
+  laporanKendala  LaporanKendala[]
+  laporanHarian   LaporanHarian[]
+  masterPekerjaan MasterPekerjaanProject[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// 5. PROJECT TECHNICIAN (Pivot Table untuk Batasan & Penugasan Teknisi per Project)
+model ProjectTechnician {
+  id        String   @id @default(uuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  teknisiId String
+  teknisi   User     @relation(fields: [teknisiId], references: [id], onDelete: Cascade)
+  divisi    Divisi   // Divisi tempat teknisi ini bertugas pada project tersebut
+
+  createdAt DateTime @default(now())
+
+  @@unique([projectId, teknisiId])
+}
+
+// 6. MASTER PEKERJAAN PROJECT (Item Pekerjaan yang dipilih/diaktifkan untuk Project tertentu)
+model MasterPekerjaanProject {
+  id           String             @id @default(uuid())
+  projectId    String
+  project      Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  kategori     KategoriPekerjaan
+  subKategori String?           
+  namaTugas    String             
+  
+  targetHari   Int                @default(1)    // <-- Tambahkan baris ini
+  tanggalMulai DateTime?                           // <-- Tambahkan baris ini
+
+  detailLaporan DetailLaporanPekerjaan[]
+
+  createdAt DateTime @default(now())
+}
+
+// 7. LAPORAN BARANG KURANG
+model LaporanBarang {
+  id               String       @id @default(uuid())
+  projectId        String
+  project          Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  teknisiId        String
+  teknisi          User         @relation(fields: [teknisiId], references: [id], onDelete: Cascade)
+  
+  namaBarang       String
+  divisi           Divisi       // Divisi barang yang diajukan
+  jumlah           Int
+  satuan           String       @default("pcs") // pcs, roll, dll
+  alasan           String?      // Alasan/catatan pengajuan dari teknisi
+  fotoLampiran     String?      // URL Foto bukti
+  tanggalPengajuan DateTime     @default(now())
+  status           StatusBarang @default(KURANG)
+
+  // Respon / Balasan Admin
+  balasanAdmin     String?      
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// 8. LAPORAN KENDALA
+model LaporanKendala {
+  id             String        @id @default(uuid())
+  projectId      String
+  project        Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  teknisiId      String
+  teknisi        User          @relation(fields: [teknisiId], references: [id], onDelete: Cascade)
+  
+  location       String?       // Diubah opsional atau tetap sesuai kebutuhan
+  lokasi         String
+  tanggalLaporan DateTime      @default(now())
+  catatanKendala String
+  status         StatusKendala @default(OPEN)
+
+  // Catatan / Respon Admin
+  catatanAdmin   String?       
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// 9. LAPORAN HARIAN (TEKNISI SIDE)
+model LaporanHarian {
+  id                String   @id @default(uuid())
+  projectId         String
+  project           Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  teknisiId         String
+  teknisi           User     @relation(fields: [teknisiId], references: [id], onDelete: Cascade)
+  
+  tanggalLaporan    DateTime @default(now())
+  jamKerja          Float    // Misal: 8 jam
+  jumlahTenagaBantu Int      @default(0)
+  laporanKendala    String?
+  catatanHarian     String?  
+  fotoDokumentasi   String?  // URL Foto Lapangan
+
+  // Relasi ke Item Pekerjaan yang Dicentang Hari Ini
+  detailPekerjaan   DetailLaporanPekerjaan[]
+
+  createdAt DateTime @default(now())
+}
+
+// 10. DETAIL PEKERJAAN YANG DICENTANG DALAM LAPORAN HARIAN
+model DetailLaporanPekerjaan {
+  id                String                 @id @default(uuid())
+  laporanHarianId   String
+  laporanHarian     LaporanHarian          @relation(fields: [laporanHarianId], references: [id], onDelete: Cascade)
+  
+  masterPekerjaanId String
+  masterPekerjaan   MasterPekerjaanProject @relation(fields: [masterPekerjaanId], references: [id], onDelete: Cascade)
+  
+  isCompleted       Boolean                @default(false)
+}
