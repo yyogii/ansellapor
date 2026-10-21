@@ -120,35 +120,73 @@ export default async function InputLaporanPage({
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-16 px-4 sm:px-6">
-      {/* HEADER UTAMA */}
-      <div className="bg-gradient-to-r from-[#800020] via-[#990026] to-[#600018] p-6 sm:p-8 rounded-3xl shadow-xl text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 relative overflow-hidden">
-        <div className="absolute -right-10 -bottom-10 w-48 h-48 bg-white/5 rounded-full blur-2xl pointer-events-none" />
-        <div className="flex items-center gap-4 relative z-10">
-          <div className="p-3.5 bg-white/10 backdrop-blur-md text-white rounded-2xl border border-white/15 shadow-inner">
-            <FileSpreadsheet className="w-7 h-7" />
-          </div>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Input Laporan Harian
-            </h1>
-            <p className="text-xs sm:text-sm text-red-100/80 mt-1">
-              Isi dan laporkan perkembangan pekerjaan Anda untuk hari ini.
-            </p>
-          </div>
-        </div>
+      {/* HEADER UTAMA - MAROON MOTIF PROFESIONAL & INTERAKTIF */}
+      <div className="group relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#800020] via-[#6e001b] to-[#4a0013] p-6 sm:p-8 text-white shadow-[0_20px_50px_rgba(128,0,32,0.25)] border border-rose-500/20 transition-all duration-500 hover:shadow-[0_25px_60px_rgba(128,0,32,0.35)] hover:border-rose-400/40">
+        {/* Motif Aksen Background Geometric / Pattern Subtle */}
+        <div
+          className="absolute inset-0 opacity-15 pointer-events-none mix-blend-overlay"
+          style={{
+            backgroundImage: `radial-gradient(circle at 2px 2px, rgba(255,255,255,0.8) 1px, transparent 0)`,
+            backgroundSize: "24px 24px",
+          }}
+        />
 
-        {/* Badge Progress Header */}
-        <div className="bg-white/10 backdrop-blur-md border border-white/20 px-5 py-3 rounded-2xl flex items-center gap-4 relative z-10 w-full sm:w-auto justify-between sm:justify-start">
-          <div className="text-left">
-            <div className="text-[10px] uppercase tracking-wider font-bold text-red-200">
-              Progress
+        {/* Dynamic Glow Orbs (Efek Aksen Cahaya Latar Belakang) */}
+        <div className="absolute -right-12 -top-12 w-64 h-64 bg-rose-500/20 rounded-full blur-3xl pointer-events-none group-hover:bg-rose-500/30 transition-all duration-700" />
+        <div className="absolute left-1/3 -bottom-16 w-48 h-48 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
+        <div className="absolute -left-10 -top-10 w-40 h-40 bg-white/10 rounded-full blur-xl pointer-events-none" />
+
+        {/* Pola Linier Diagonal Transparan */}
+        <div className="absolute inset-0 bg-[linear-gradient(115deg,transparent_40%,rgba(255,255,255,0.05)_45%,rgba(255,255,255,0.1)_50%,transparent_55%)] pointer-events-none group-hover:translate-x-full transition-transform duration-1000 ease-out" />
+
+        <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+          {/* SISI KIRI: Icon & Judul Halaman */}
+          <div className="flex items-center gap-4 sm:gap-5">
+            <div className="relative">
+              <div className="p-3.5 sm:p-4 bg-white/10 backdrop-blur-md text-white rounded-2xl border border-white/20 shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)] transition-transform duration-300 group-hover:scale-105 group-hover:bg-white/15">
+                <FileSpreadsheet className="w-7 h-7 sm:w-8 sm:h-8 text-rose-100" />
+              </div>
+              <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-emerald-400 border-2 border-[#800020] rounded-full shadow-sm animate-pulse" />
             </div>
-            <div className="text-xl font-black">{progressPersen}%</div>
+
+            <div>
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 backdrop-blur-sm border border-white/15 text-[10px] font-bold uppercase tracking-wider text-rose-200 mb-1.5">
+                Laporan Harian Teknisi
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white drop-shadow-sm">
+                Input Laporan Harian
+              </h1>
+              <p className="text-xs sm:text-sm text-rose-100/80 font-medium mt-0.5 max-w-md">
+                Isi dan laporkan perkembangan pekerjaan Anda untuk hari ini
+                secara akurat.
+              </p>
+            </div>
           </div>
-          <div className="h-8 w-px bg-white/20" />
-          <div className="text-xs text-red-100">
-            <span className="font-bold">{tugasSelesaiCount}</span> dari{" "}
-            {totalTugas} selesai
+
+          {/* SISI KANAN: Badge Progress Glassmorphism Interaktif */}
+          <div className="bg-black/20 backdrop-blur-xl border border-white/15 px-5 py-3.5 rounded-2xl flex items-center gap-5 shadow-inner transition-all duration-300 group-hover:border-white/25 group-hover:bg-black/25 w-full sm:w-auto justify-between sm:justify-start">
+            <div className="text-left">
+              <div className="text-[10px] uppercase tracking-wider font-extrabold text-rose-200/90 flex items-center gap-1">
+                <span>Progress</span>
+              </div>
+              <div className="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-baseline gap-1">
+                {progressPersen}
+                <span className="text-sm font-bold text-rose-300">%</span>
+              </div>
+            </div>
+
+            <div className="h-9 w-px bg-gradient-to-b from-white/0 via-white/20 to-white/0" />
+
+            <div className="text-right sm:text-left">
+              <div className="text-[10px] font-bold text-rose-200/80 uppercase tracking-wider">
+                Status Tugas
+              </div>
+              <div className="text-xs sm:text-sm font-extrabold text-white mt-0.5">
+                <span className="text-emerald-300">{tugasSelesaiCount}</span>{" "}
+                <span className="text-white/60">/</span> {totalTugas}{" "}
+                <span className="font-medium text-white/80">selesai</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>

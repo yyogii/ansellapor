@@ -407,7 +407,7 @@ export default async function DashboardPage() {
                 <div className="mt-1 h-8 w-1 rounded-full bg-rose-300/70" />
 
                 <p className="max-w-md text-xs italic leading-5 text-white/75 sm:text-sm">
-                  "Kerja dengan disiplin adalah kunci hasil yang maksimal."
+                  "for your BETTER & SMARTER farming."
                 </p>
               </div>
 
