@@ -13,6 +13,7 @@ import {
   MessageSquare,
   Image as ImageIcon,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
@@ -21,6 +22,7 @@ interface BarangItem {
   tanggalPengajuan: string;
   namaBarang: string;
   jumlah: number;
+  satuan?: string;
   status: string;
   fotoLampiran?: string | null;
   catatanAdmin?: string | null;
@@ -39,7 +41,7 @@ interface ProjectItem {
 interface BarangKurangClientProps {
   listProject?: ProjectItem[];
   listBarang?: BarangItem[];
-  submitAction: (formData: FormData) => Promise<void>;
+  submitAction: (formData: FormData) => Promise<any>;
 }
 
 export default function BarangKurangClient({
@@ -68,11 +70,20 @@ export default function BarangKurangClient({
 
     setIsLoading(true);
     try {
-      await submitAction(formData);
+      const result = await submitAction(formData);
+
+      // Jika action mengembalikan objek dengan success: false, tangani sebagai error
+      if (result && typeof result === "object" && result.success === false) {
+        alert(result.error || "Gagal mengirim pengajuan barang.");
+      } else {
+        // Jika sukses atau tidak mengembalikan error eksplisit, reset form & refresh
+        formElement.reset();
+        router.refresh();
+      }
+    } catch (error) {
+      // Jika error tertangkap karena redirect sukses di Next.js server action, abaikan atau refresh
       formElement.reset();
       router.refresh();
-    } catch (error) {
-      alert("Terjadi kesalahan saat mengirim pengajuan barang.");
     } finally {
       setIsLoading(false);
     }
@@ -80,33 +91,51 @@ export default function BarangKurangClient({
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-16 px-4 sm:px-6">
-      {/* Modern Maroon Gradient Banner Header */}
-      <div className="relative overflow-hidden bg-gradient-to-r from-red-900 via-red-800 to-rose-900 p-6 sm:p-8 rounded-3xl shadow-xl text-white space-y-6">
-        <div className="absolute -right-10 -bottom-10 w-48 h-48 bg-white/5 rounded-full blur-2xl pointer-events-none" />
+      {/* 1. MODERN MAROON MOTIF BANNER HEADER (SELARAS DENGAN HALAMAN LAIN) */}
+      <div className="group relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#800020] via-[#6e001b] to-[#4a0013] p-6 sm:p-8 text-white shadow-[0_20px_50px_rgba(128,0,32,0.25)] border border-rose-500/20 transition-all duration-500 hover:shadow-[0_25px_60px_rgba(128,0,32,0.35)] hover:border-rose-400/40">
+        {/* Motif Background Geometric / Pattern Subtle */}
+        <div
+          className="absolute inset-0 opacity-15 pointer-events-none mix-blend-overlay"
+          style={{
+            backgroundImage: `radial-gradient(circle at 2px 2px, rgba(255,255,255,0.8) 1px, transparent 0)`,
+            backgroundSize: "24px 24px",
+          }}
+        />
+
+        {/* Dynamic Glow Orbs (Aksen Cahaya Latar) */}
+        <div className="absolute -right-12 -top-12 w-64 h-64 bg-rose-500/20 rounded-full blur-3xl pointer-events-none group-hover:bg-rose-500/30 transition-all duration-700" />
+        <div className="absolute left-1/3 -bottom-16 w-48 h-48 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
+        <div className="absolute -left-10 -top-10 w-40 h-40 bg-white/10 rounded-full blur-xl pointer-events-none" />
+
+        {/* Pola Linier Diagonal Transparan */}
+        <div className="absolute inset-0 bg-[linear-gradient(115deg,transparent_40%,rgba(255,255,255,0.05)_45%,rgba(255,255,255,0.1)_50%,transparent_55%)] pointer-events-none group-hover:translate-x-full transition-transform duration-1000 ease-out" />
 
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
-          <div className="flex items-center gap-4">
-            <div className="p-3.5 bg-white/10 backdrop-blur-md text-white rounded-2xl border border-white/10 shadow-inner shrink-0">
-              <Package className="w-7 h-7" />
+          <div className="flex items-center gap-4 sm:gap-5">
+            <div className="p-3.5 sm:p-4 bg-white/10 backdrop-blur-md text-white rounded-2xl border border-white/20 shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)] shrink-0">
+              <Package className="w-7 h-7 sm:w-8 sm:h-8 text-rose-100" />
             </div>
             <div>
-              <span className="text-[10px] tracking-wider uppercase font-semibold text-red-200">
-                Manajemen Material Lapangan
-              </span>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 backdrop-blur-sm border border-white/15 text-[10px] font-bold uppercase tracking-wider text-rose-200 mb-1.5">
+                <Sparkles className="w-3 h-3 text-amber-300" /> Manajemen
+                Material Lapangan
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white drop-shadow-sm">
                 Pengajuan Barang Kurang
               </h1>
-              <p className="text-xs sm:text-sm text-red-100 mt-1 font-medium">
+              <p className="text-xs sm:text-sm text-rose-100/90 mt-1 font-medium">
                 Laporkan material atau komponen yang kurang di lapangan agar
                 segera ditindaklanjuti Admin.
               </p>
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-2 text-xs bg-white/10 backdrop-blur-md text-white border border-white/10 px-4 py-2.5 rounded-2xl font-bold shadow-sm self-start md:self-auto">
-            <ShieldCheck className="w-4 h-4 text-red-300" />
-            Total Pengajuan:{" "}
-            <span className="font-mono">{safeListBarang.length} Item</span>
+          <div className="inline-flex items-center gap-2 text-xs bg-black/20 backdrop-blur-xl text-white border border-white/15 px-4.5 py-3 rounded-2xl font-extrabold shadow-inner self-start md:self-auto">
+            <ShieldCheck className="w-4 h-4 text-rose-300" />
+            <span>Total Pengajuan:</span>{" "}
+            <span className="font-mono text-rose-200">
+              {safeListBarang.length} Item
+            </span>
           </div>
         </div>
       </div>
@@ -114,11 +143,11 @@ export default function BarangKurangClient({
       {/* Grid Layout 2 Kolom */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Kolom Kiri: Form Input */}
-        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-6 lg:col-span-5 h-fit">
+        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-6 lg:col-span-5 h-fit hover:shadow-md transition-all">
           <div className="border-b border-gray-100 pb-4">
-            <h2 className="text-sm font-extrabold uppercase tracking-wider text-gray-800 flex items-center gap-2">
-              <PlusCircle className="w-4 h-4 text-red-600" /> Form Input Barang
-              Kurang
+            <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-800 flex items-center gap-2">
+              <PlusCircle className="w-4 h-4 text-[#800020]" /> Form Input
+              Barang Kurang
             </h2>
           </div>
 
@@ -130,7 +159,7 @@ export default function BarangKurangClient({
               <select
                 name="projectId"
                 required
-                className="w-full bg-gray-50/70 border border-gray-200 rounded-2xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-600 transition"
+                className="w-full bg-gray-50/70 border border-gray-200 rounded-2xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition cursor-pointer"
               >
                 <option value="">-- Pilih Project --</option>
                 {(listProject || []).map((proj) => (
@@ -150,22 +179,42 @@ export default function BarangKurangClient({
                 name="namaBarang"
                 required
                 placeholder="Contoh: Kipas Ventilasi 36 inch"
-                className="w-full bg-gray-50/70 border border-gray-200 rounded-2xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-600 transition"
+                className="w-full bg-gray-50/70 border border-gray-200 rounded-2xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition"
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                Jumlah (Unit)
-              </label>
-              <input
-                type="number"
-                name="jumlah"
-                required
-                min="1"
-                placeholder="Contoh: 2"
-                className="w-full bg-gray-50/70 border border-gray-200 rounded-2xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-600 transition"
-              />
+            {/* Grid Jumlah & Satuan */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                  Jumlah
+                </label>
+                <input
+                  type="number"
+                  name="jumlah"
+                  required
+                  min="1"
+                  placeholder="Contoh: 2"
+                  className="w-full bg-gray-50/70 border border-gray-200 rounded-2xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                  Satuan
+                </label>
+                <select
+                  name="satuan"
+                  defaultValue="PCS"
+                  required
+                  className="w-full bg-gray-50/70 border border-gray-200 rounded-2xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition cursor-pointer font-bold"
+                >
+                  <option value="PCS">PCS</option>
+                  <option value="METER">METER</option>
+                  <option value="CM">CM</option>
+                  <option value="MM">MM</option>
+                </select>
+              </div>
             </div>
 
             <div>
@@ -176,14 +225,14 @@ export default function BarangKurangClient({
                 type="url"
                 name="fotoLampiran"
                 placeholder="https://example.com/foto.jpg"
-                className="w-full bg-gray-50/70 border border-gray-200 rounded-2xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-600 transition"
+                className="w-full bg-gray-50/70 border border-gray-200 rounded-2xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition"
               />
             </div>
 
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full bg-gradient-to-r from-red-900 to-rose-900 hover:from-red-800 hover:to-rose-800 text-white font-bold py-3.5 rounded-2xl text-xs transition shadow-lg hover:shadow-xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 mt-2"
+              className="w-full bg-[#800020] hover:bg-[#6a001b] text-white font-black py-3.5 rounded-2xl text-xs transition-all shadow-lg shadow-[#800020]/25 hover:shadow-xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 mt-2 active:scale-95"
             >
               <PlusCircle className="w-4 h-4" />
               {isLoading ? "Mengirim Pengajuan..." : "Kirim Pengajuan"}
@@ -192,9 +241,9 @@ export default function BarangKurangClient({
         </div>
 
         {/* Kolom Kanan: Riwayat Pengajuan Material */}
-        <div className="lg:col-span-7 bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-6 h-fit">
+        <div className="lg:col-span-7 bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-6 h-fit hover:shadow-md transition-all">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-gray-100 pb-4">
-            <h2 className="text-sm font-extrabold uppercase tracking-wider text-gray-800">
+            <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-800">
               Riwayat Pengajuan Material
             </h2>
 
@@ -205,7 +254,7 @@ export default function BarangKurangClient({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari barang / project..."
-                className="w-full bg-gray-50/70 text-xs text-gray-800 px-4 py-2.5 pl-10 rounded-2xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-600 transition"
+                className="w-full bg-gray-50/70 text-xs text-gray-800 px-4 py-2.5 pl-10 rounded-2xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition"
               />
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
             </div>
@@ -214,13 +263,13 @@ export default function BarangKurangClient({
           <div className="space-y-3">
             {filteredData.length === 0 ? (
               <div className="p-12 text-center border-2 border-dashed border-gray-200 rounded-3xl space-y-3 bg-gray-50/50">
-                <div className="w-12 h-12 bg-red-50 text-red-600 rounded-2xl flex items-center justify-center mx-auto shadow-inner">
+                <div className="w-12 h-12 bg-rose-50 text-[#800020] rounded-2xl flex items-center justify-center mx-auto shadow-inner border border-rose-100">
                   <Package className="w-6 h-6" />
                 </div>
-                <p className="text-xs font-extrabold text-gray-800">
+                <p className="text-xs font-black text-gray-800">
                   Belum ada pengajuan barang
                 </p>
-                <p className="text-[11px] text-gray-400 max-w-xs mx-auto">
+                <p className="text-[11px] text-gray-400 max-w-xs mx-auto font-medium">
                   Gunakan form di samping untuk mengajukan kekurangan material
                   di lapangan dengan cepat dan akurat.
                 </p>
@@ -247,33 +296,33 @@ export default function BarangKurangClient({
                   >
                     <div className="space-y-1.5 overflow-hidden">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[10px] font-extrabold text-red-800 bg-red-100/80 border border-red-200/50 px-3 py-1 rounded-xl">
+                        <span className="text-[10px] font-black text-[#800020] bg-rose-50 border border-rose-100 px-3 py-1 rounded-xl shadow-sm">
                           {item.project?.nama || "Project"}
                         </span>
-                        <span className="text-[11px] text-gray-400 flex items-center gap-1 font-medium">
+                        <span className="text-[11px] text-gray-400 flex items-center gap-1 font-semibold">
                           <Calendar className="w-3.5 h-3.5 text-gray-400" />{" "}
                           {tanggalFormatted}
                         </span>
                       </div>
-                      <h3 className="text-xs sm:text-sm font-extrabold text-gray-900 pt-0.5 truncate">
+                      <h3 className="text-xs sm:text-sm font-black text-gray-900 pt-0.5 truncate">
                         {item.namaBarang}
                       </h3>
-                      <p className="text-xs text-gray-500 font-medium">
+                      <p className="text-xs text-gray-500 font-semibold">
                         Jumlah Diminta:{" "}
-                        <span className="font-bold text-gray-800">
-                          {item.jumlah} Unit
+                        <span className="font-extrabold text-gray-800">
+                          {item.jumlah} {item.satuan || "PCS"}
                         </span>
                       </p>
                     </div>
 
                     <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-200/60">
                       {isSelesai ? (
-                        <span className="inline-flex items-center gap-1.5 bg-emerald-100 text-emerald-800 border border-emerald-200/60 text-xs font-extrabold px-3 py-1.5 rounded-xl shadow-sm">
+                        <span className="inline-flex items-center gap-1.5 bg-emerald-100 text-emerald-800 border border-emerald-200/60 text-xs font-black px-3 py-1.5 rounded-xl shadow-sm">
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />{" "}
                           Selesai
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 bg-amber-100 text-amber-800 border border-amber-200/60 text-xs font-extrabold px-3 py-1.5 rounded-xl shadow-sm">
+                        <span className="inline-flex items-center gap-1.5 bg-amber-100 text-amber-800 border border-amber-200/60 text-xs font-black px-3 py-1.5 rounded-xl shadow-sm">
                           <Clock className="w-3.5 h-3.5 text-amber-700" />{" "}
                           Menunggu
                         </span>
@@ -281,7 +330,7 @@ export default function BarangKurangClient({
 
                       <button
                         onClick={() => setSelectedBarang(item)}
-                        className="px-3.5 py-2 bg-white border border-gray-200 hover:bg-red-900 hover:text-white hover:border-red-900 text-gray-700 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-1.5 shrink-0 shadow-sm cursor-pointer"
+                        className="px-3.5 py-2 bg-white border border-gray-200 hover:bg-[#800020] hover:text-white hover:border-[#800020] text-gray-700 rounded-xl text-xs font-black transition-all duration-200 flex items-center gap-1.5 shrink-0 shadow-sm cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" /> Detail
                       </button>
@@ -300,10 +349,10 @@ export default function BarangKurangClient({
           <div className="bg-white border border-gray-100 w-full max-w-lg rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl relative animate-in fade-in zoom-in-95 duration-150">
             <div className="flex justify-between items-center border-b border-gray-100 pb-4">
               <div className="flex items-center gap-2.5">
-                <span className="p-2 bg-red-50 text-red-700 rounded-xl border border-red-100">
+                <span className="p-2 bg-rose-50 text-[#800020] rounded-xl border border-rose-100 shadow-sm">
                   <Package className="w-4 h-4" />
                 </span>
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-gray-900">
+                <h3 className="text-xs font-black uppercase tracking-wider text-gray-900">
                   Detail Pengajuan Barang
                 </h3>
               </div>
@@ -318,19 +367,19 @@ export default function BarangKurangClient({
             <div className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-4 bg-gray-50/70 p-4 rounded-2xl border border-gray-100">
                 <div>
-                  <span className="text-gray-400 font-medium block mb-1">
+                  <span className="text-gray-400 font-semibold block mb-1">
                     Project
                   </span>
-                  <strong className="text-gray-900 font-extrabold text-sm">
+                  <strong className="text-gray-900 font-black text-sm">
                     {selectedBarang.project?.nama || "-"}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-gray-400 font-medium block mb-1">
+                  <span className="text-gray-400 font-semibold block mb-1">
                     Status
                   </span>
                   <span
-                    className={`font-bold px-3 py-1 rounded-xl inline-block shadow-sm ${
+                    className={`font-black px-3 py-1 rounded-xl inline-block shadow-sm ${
                       selectedBarang.status === "SELESAI"
                         ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
                         : "bg-amber-100 text-amber-800 border border-amber-200"
@@ -342,24 +391,25 @@ export default function BarangKurangClient({
               </div>
 
               <div>
-                <span className="text-gray-500 font-bold block mb-1.5">
+                <span className="text-gray-500 font-black block mb-1.5">
                   Nama Barang / Material
                 </span>
-                <div className="bg-gray-50/70 p-3.5 rounded-2xl border border-gray-100 text-gray-900 font-extrabold text-sm">
-                  {selectedBarang.namaBarang} ({selectedBarang.jumlah} Unit)
+                <div className="bg-gray-50/70 p-3.5 rounded-2xl border border-gray-100 text-gray-900 font-black text-sm">
+                  {selectedBarang.namaBarang} ({selectedBarang.jumlah}{" "}
+                  {selectedBarang.satuan || "PCS"})
                 </div>
               </div>
 
               {selectedBarang.fotoLampiran && (
                 <div>
-                  <span className="text-gray-500 font-bold block mb-1.5">
+                  <span className="text-gray-500 font-black block mb-1.5">
                     Foto Lampiran
                   </span>
                   <a
                     href={selectedBarang.fotoLampiran}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 text-red-700 bg-red-50 border border-red-100 px-4 py-2.5 rounded-2xl font-bold hover:bg-red-100 transition shadow-sm"
+                    className="inline-flex items-center gap-2 text-[#800020] bg-rose-50 border border-rose-100 px-4 py-2.5 rounded-2xl font-black hover:bg-rose-100 transition shadow-sm"
                   >
                     <ImageIcon className="w-4 h-4" /> Lihat Foto Lampiran
                   </a>
@@ -368,11 +418,11 @@ export default function BarangKurangClient({
 
               {/* Respon Admin */}
               <div className="space-y-2">
-                <div className="flex items-center gap-1.5 text-emerald-800 font-extrabold">
+                <div className="flex items-center gap-1.5 text-emerald-800 font-black">
                   <MessageSquare className="w-4 h-4 text-emerald-600" />
                   <span>Respon / Tanggapan Admin</span>
                 </div>
-                <div className="bg-emerald-50/60 border border-emerald-100/80 p-4 rounded-2xl text-emerald-950 leading-relaxed font-medium">
+                <div className="bg-emerald-50/60 border border-emerald-100/80 p-4 rounded-2xl text-emerald-950 leading-relaxed font-semibold">
                   {selectedBarang.catatanAdmin ? (
                     selectedBarang.catatanAdmin
                   ) : (
@@ -387,7 +437,7 @@ export default function BarangKurangClient({
             <div className="pt-2">
               <button
                 onClick={() => setSelectedBarang(null)}
-                className="w-full py-3 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-2xl text-xs font-bold transition cursor-pointer shadow-sm"
+                className="w-full py-3 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-2xl text-xs font-black transition cursor-pointer shadow-sm"
               >
                 Tutup
               </button>
