@@ -3,23 +3,23 @@
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { notifyAllAdmins } from "@/lib/notification";
 
 export async function submitLaporanHarian(formData: FormData) {
-  let redirectUrl = "/dashboard/history";
-
   try {
     const session = await getSession();
     if (!session) {
-      throw new Error("Unauthorized: Sesi login tidak valid.");
+      return { success: false, error: "Unauthorized: Sesi login tidak valid." };
     }
 
     const sessionData = session as any;
     const userId = sessionData.id || sessionData.userId || sessionData.sub;
 
     if (!userId) {
-      throw new Error("Sesi pengguna tidak valid, silakan login ulang.");
+      return {
+        success: false,
+        error: "Sesi pengguna tidak valid, silakan login ulang.",
+      };
     }
 
     const projectId = formData.get("projectId") as string;
@@ -38,7 +38,26 @@ export async function submitLaporanHarian(formData: FormData) {
     const pekerjaanIds = formData.getAll("pekerjaanIds") as string[];
 
     if (!projectId || !tanggal) {
-      throw new Error("Project dan Tanggal Laporan wajib diisi!");
+      return {
+        success: false,
+        error: "Project dan Tanggal Laporan wajib diisi!",
+      };
+    }
+
+    // --- VALIDASI TANGGAL: Cek apakah laporan di tanggal ini sudah ada ---
+    const existingReport = await db.laporanHarian.findFirst({
+      where: {
+        projectId,
+        teknisiId: userId,
+        tanggalLaporan: new Date(tanggal),
+      },
+    });
+
+    if (existingReport) {
+      return {
+        success: false,
+        error: "Anda telah Mengirim Laporan untuk Hari ini",
+      };
     }
 
     // --- PROSES UPLOAD MULTI-FOTO KE CLOUDINARY ---
@@ -54,7 +73,10 @@ export async function submitLaporanHarian(formData: FormData) {
     for (const rawFoto of rawFotos) {
       if (rawFoto && rawFoto.size > 0) {
         if (!rawFoto.type.startsWith("image/")) {
-          throw new Error("File dokumentasi harus berupa gambar!");
+          return {
+            success: false,
+            error: "File dokumentasi harus berupa gambar!",
+          };
         }
 
         const arrayBuffer = await rawFoto.arrayBuffer();
@@ -78,37 +100,19 @@ export async function submitLaporanHarian(formData: FormData) {
           if (uploadResponse.ok && uploadResult.secure_url) {
             uploadedUrls.push(uploadResult.secure_url);
           } else {
-            throw new Error(
-              uploadResult.error?.message ||
+            return {
+              success: false,
+              error:
+                uploadResult.error?.message ||
                 "Gagal mengunggah foto ke Cloudinary.",
-            );
+            };
           }
-        } else {
-          console.warn(
-            "CLOUDINARY_CLOUD_NAME belum disetel di environment variables.",
-          );
         }
       }
     }
 
-    // Gabungkan URL foto dengan koma jika ada lebih dari satu, atau jadikan null jika kosong
     const fotoDokumentasi =
       uploadedUrls.length > 0 ? uploadedUrls.join(",") : null;
-
-    // --- VALIDASI PENTING: Cek duplikasi tanggal untuk project & teknisi yang sama ---
-    const existingReport = await db.laporanHarian.findFirst({
-      where: {
-        projectId,
-        teknisiId: userId,
-        tanggalLaporan: new Date(tanggal),
-      },
-    });
-
-    if (existingReport) {
-      throw new Error(
-        `Laporan untuk tanggal ${tanggal} sudah pernah dikirimkan.`,
-      );
-    }
 
     // Transaksi Database untuk Laporan Utama dan Detail
     await db.$transaction(async (tx) => {
@@ -121,7 +125,7 @@ export async function submitLaporanHarian(formData: FormData) {
           jumlahTenagaBantu: isNaN(jumlahTenagaBantu) ? 0 : jumlahTenagaBantu,
           laporanKendala,
           catatanHarian,
-          fotoDokumentasi, // Menyimpan URL Cloudinary (bisa banyak dipisahkan koma) ke database
+          fotoDokumentasi,
         },
       });
 
@@ -146,13 +150,11 @@ export async function submitLaporanHarian(formData: FormData) {
 
     // --- LOGIKA CEK NOTIFIKASI SELESAI DIVISI & PROJECT ---
     try {
-      // Ambil data user/teknisi untuk tahu divisinya
       const currentUser = await db.user.findUnique({
         where: { id: userId },
         select: { nama: true, divisi: true },
       });
 
-      // 1. Cek apakah ada tugas yang baru saja diselesaikan pada laporan ini
       const submittedDetails = await db.detailLaporanPekerjaan.findMany({
         where: {
           laporanHarian: {
@@ -169,14 +171,12 @@ export async function submitLaporanHarian(formData: FormData) {
       );
 
       if (completedInThisReport.length > 0 && currentUser?.divisi) {
-        const divisiTeknisi = currentUser.divisi; // contoh: ELECTRICAL, CAGES, VENTILASI
+        const divisiTeknisi = currentUser.divisi;
 
-        // Ambil semua master pekerjaan untuk divisi ini di project tersebut
         const allDivisiTasks = await db.masterPekerjaanProject.findMany({
           where: { projectId, kategori: divisiTeknisi as any },
         });
 
-        // Ambil SEMUA detail laporan yang pernah selesai untuk divisi ini di project ini
         const allCompletedReportsForDivisi =
           await db.detailLaporanPekerjaan.findMany({
             where: {
@@ -192,7 +192,6 @@ export async function submitLaporanHarian(formData: FormData) {
           allDivisiTasks.length > 0 &&
           allDivisiTasks.every((t) => completedDivisiIds.has(t.id));
 
-        // Jika SEMUA tugas di divisi tersebut sudah selesai, kirim notifikasi selesai divisi
         if (isDivisiComplete) {
           await notifyAllAdmins({
             title: `Divisi ${divisiTeknisi} Selesai!`,
@@ -202,7 +201,6 @@ export async function submitLaporanHarian(formData: FormData) {
         }
       }
 
-      // 2. Cek apakah SELURUH pekerjaan di project tersebut sudah 100% selesai
       const allProjectTasks = await db.masterPekerjaanProject.findMany({
         where: { projectId },
       });
@@ -223,7 +221,6 @@ export async function submitLaporanHarian(formData: FormData) {
         allProjectTasks.every((t) => completedProjectTaskIds.has(t.id));
 
       if (isWholeProjectComplete) {
-        // Ambil nama project untuk info notifikasi
         const projectInfo = await db.project.findUnique({
           where: { id: projectId },
         });
@@ -243,17 +240,12 @@ export async function submitLaporanHarian(formData: FormData) {
     revalidatePath("/dashboard/history");
     revalidatePath("/dashboard/input");
 
-    // Pindahkan redirect ke dalam blok try agar Next.js bisa mengeksekusi navigasi dengan benar
-    redirect(redirectUrl);
+    return { success: true };
   } catch (error: any) {
-    // Abaikan jika error yang ditangkap adalah error bawaan redirect Next.js
-    if (error?.message?.includes("NEXT_REDIRECT")) {
-      throw error;
-    }
-
     console.error("Gagal menyimpan laporan harian:", error);
-    throw new Error(
-      error.message || "Terjadi kesalahan saat menyimpan laporan.",
-    );
+    return {
+      success: false,
+      error: error.message || "Terjadi kesalahan saat menyimpan laporan.",
+    };
   }
 }
