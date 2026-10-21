@@ -44,7 +44,7 @@ export async function submitLaporanHarian(formData: FormData) {
       };
     }
 
-    // --- VALIDASI TANGGAL: Cek apakah laporan di tanggal ini sudah ada ---
+    // --- VALIDASI TANGGAL GANDA ---
     const existingReport = await db.laporanHarian.findFirst({
       where: {
         projectId,
@@ -60,7 +60,7 @@ export async function submitLaporanHarian(formData: FormData) {
       };
     }
 
-    // --- PROSES UPLOAD MULTI-FOTO KE CLOUDINARY ---
+    // --- PROSES UPLOAD MULTI-FOTO CLOUDINARY ---
     const rawFotos = formData.getAll("fotoDokumentasi") as File[];
     const uploadedUrls: string[] = [];
 
@@ -114,7 +114,7 @@ export async function submitLaporanHarian(formData: FormData) {
     const fotoDokumentasi =
       uploadedUrls.length > 0 ? uploadedUrls.join(",") : null;
 
-    // Transaksi Database untuk Laporan Utama dan Detail
+    // --- TRANSAKSI DATABASE ---
     await db.$transaction(async (tx) => {
       const laporanBaru = await tx.laporanHarian.create({
         data: {
@@ -148,7 +148,7 @@ export async function submitLaporanHarian(formData: FormData) {
       }
     });
 
-    // --- LOGIKA CEK NOTIFIKASI SELESAI DIVISI & PROJECT ---
+    // --- LOGIKA NOTIFIKASI ADMIN ---
     try {
       const currentUser = await db.user.findUnique({
         where: { id: userId },

@@ -1,0 +1,341 @@
+"use client";
+
+import { useState } from "react";
+import { submitLaporanHarian } from "./actions";
+import {
+  Clock,
+  Users,
+  Upload,
+  AlertCircle,
+  CheckCircle,
+  ChevronDown,
+  Lock,
+  Sparkles,
+} from "lucide-react";
+
+interface InputLaporanFormClientProps {
+  selectedProjectId: string;
+  formattedDefaultDate: string;
+  progressPersen: number;
+  tugasSelesaiCount: number;
+  totalTugas: number;
+  groupedPekerjaan: Record<string, { aktif: any[]; selesai: any[] }>;
+  divisiName: string;
+}
+
+export default function InputLaporanFormClient({
+  selectedProjectId,
+  formattedDefaultDate,
+  progressPersen,
+  tugasSelesaiCount,
+  totalTugas,
+  groupedPekerjaan,
+  divisiName,
+}: InputLaporanFormClientProps) {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setIsSubmitting(true);
+    setErrorMessage("");
+
+    const formData = new FormData(event.currentTarget);
+    const result = await submitLaporanHarian(formData);
+
+    setIsSubmitting(false);
+
+    if (result.success) {
+      setShowSuccessModal(true);
+    } else {
+      setErrorMessage(result.error || "Terjadi kesalahan saat menyimpan.");
+    }
+  }
+
+  return (
+    <>
+      {/* POP UP DENGAN MASKOT AYAM ADMIN */}
+      {showSuccessModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm transition-opacity duration-300 animate-fadeIn">
+          <div className="bg-white rounded-[32px] p-8 max-w-md w-full mx-4 text-center shadow-2xl border border-gray-100 transform transition-all duration-300 scale-100 animate-scaleUp relative overflow-hidden">
+            <div className="absolute -top-12 -right-12 w-32 h-32 bg-rose-100 rounded-full blur-2xl pointer-events-none" />
+
+            <div className="w-36 h-36 mx-auto mb-4 relative drop-shadow-xl animate-bounce">
+              <img
+                src="/ayam-admin.png"
+                alt="Maskot Ayam Admin"
+                className="w-full h-full object-contain"
+              />
+            </div>
+
+            <h3 className="text-xl font-black text-gray-900 tracking-tight">
+              Laporan Berhasil Dikirim!
+            </h3>
+
+            <p className="text-xs sm:text-sm text-gray-600 mt-3 leading-relaxed font-semibold">
+              "Terima Kasih, Laporan pekerjaan anda telah kami terima, Stay Safe
+              and Stay Healty. Semangatt!!"
+            </p>
+
+            <div className="mt-7">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSuccessModal(false);
+                  window.location.href = "/dashboard/history";
+                }}
+                className="w-full bg-[#800020] hover:bg-[#6a001b] text-white py-3.5 rounded-2xl font-bold text-xs uppercase tracking-wider shadow-lg shadow-[#800020]/25 transition active:scale-95"
+              >
+                Lihat History Laporan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* FORM UTAMA */}
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <input type="hidden" name="projectId" value={selectedProjectId || ""} />
+
+        {/* PESAN WARNING JIKA DOUBLE DATE ATAU ERROR */}
+        {errorMessage && (
+          <div className="bg-rose-50 border border-rose-200 text-rose-800 px-5 py-4 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-3 shadow-sm animate-shake">
+            <AlertCircle className="w-5 h-5 text-[#800020] shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
+        {/* Informasi Waktu & Tenaga Kerja */}
+        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-5 transition-all hover:shadow-md">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-2 border-b border-gray-100 pb-3">
+            <Clock className="w-4 h-4 text-[#800020]" /> Informasi Waktu &
+            Tenaga Kerja
+          </h2>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1.5">
+                Tanggal Laporan
+              </label>
+              <input
+                type="date"
+                name="tanggal"
+                defaultValue={formattedDefaultDate}
+                required
+                max={new Date().toISOString().split("T")[0]}
+                className="w-full bg-gray-50/50 border border-gray-200 rounded-2xl px-4 py-3 text-sm text-gray-800 focus:bg-white focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1.5">
+                Jam Kerja
+              </label>
+              <div className="flex items-center gap-3 bg-gray-50/80 border border-gray-200 rounded-2xl px-4 py-3 text-sm text-gray-600 font-medium">
+                <Clock className="w-4 h-4 text-gray-400 shrink-0" />
+                <span>08:30 - 17:00 (Tetap)</span>
+                <input type="hidden" name="jamKerja" value="8" />
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-1">
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1.5">
+                Jumlah Tenaga Bantu (Helper)
+              </label>
+              <div className="relative">
+                <Users className="absolute left-4 top-3.5 w-4 h-4 text-gray-400" />
+                <input
+                  type="number"
+                  name="jumlahHelper"
+                  min="0"
+                  placeholder="Masukkan jumlah orang"
+                  className="w-full bg-gray-50/50 border border-gray-200 rounded-2xl pl-11 pr-4 py-3 text-sm text-gray-800 focus:bg-white focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1.5">
+                Progress Keseluruhan Project Anda
+              </label>
+              <div className="bg-gradient-to-r from-red-50/50 to-orange-50/30 border border-red-100 rounded-2xl px-4 py-2.5 text-sm font-medium text-gray-700 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-white border-2 border-[#800020] flex items-center justify-center text-[10px] font-black text-[#800020] shadow-sm">
+                    {progressPersen}%
+                  </div>
+                  <span className="text-xs font-semibold text-gray-800">
+                    {tugasSelesaiCount} dari {totalTugas} pekerjaan selesai
+                  </span>
+                </div>
+                <span className="text-[10px] bg-[#800020] text-white px-2.5 py-1 rounded-full font-bold flex items-center gap-1 shadow-sm">
+                  <Sparkles className="w-2.5 h-2.5" /> Realtime
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Checklist Pekerjaan Teknisi */}
+        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4 transition-all hover:shadow-md">
+          <div className="border-b border-gray-100 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-[#800020]" />
+              1. Checklist Pekerjaan Teknisi (Divisi: {divisiName})
+            </h2>
+          </div>
+          <p className="text-xs text-gray-500">
+            Centang tugas dan pilih status penyelesaiannya untuk hari ini. Tugas
+            yang sudah dilock tidak bisa diubah.
+          </p>
+
+          <div className="space-y-3 pt-2">
+            {Object.keys(groupedPekerjaan).length > 0 ? (
+              Object.entries(groupedPekerjaan).map(
+                ([subKat, groupData]: [string, any], index) => {
+                  const totalItemsInGroup =
+                    groupData.aktif.length + groupData.selesai.length;
+                  return (
+                    <details
+                      key={subKat}
+                      className="group bg-gray-50/60 border border-gray-200/80 rounded-2xl overflow-hidden transition-all duration-200 open:bg-white open:shadow-sm open:border-gray-300"
+                      open={index === 0}
+                    >
+                      <summary className="flex items-center justify-between p-4 sm:p-5 cursor-pointer font-bold text-xs text-gray-800 select-none hover:bg-gray-100/60 transition">
+                        <div className="flex items-center gap-3">
+                          <span className="w-6 h-6 rounded-full bg-red-100 text-[#800020] flex items-center justify-center text-[10px] font-black">
+                            {index + 1}
+                          </span>
+                          <span className="text-sm font-extrabold text-gray-900 tracking-tight">
+                            {subKat}
+                          </span>
+                          <span className="text-[10px] text-gray-400 font-medium bg-gray-200/60 px-2 py-0.5 rounded-full">
+                            {groupData.selesai.length}/{totalItemsInGroup}{" "}
+                            selesai
+                          </span>
+                        </div>
+                        <ChevronDown className="w-4 h-4 text-gray-400 group-open:rotate-180 transition-transform duration-200" />
+                      </summary>
+
+                      <div className="p-4 sm:p-5 bg-white border-t border-gray-100 space-y-2.5">
+                        {groupData.aktif.map((item: any) => (
+                          <div
+                            key={item.id}
+                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-gray-50/70 rounded-2xl border border-gray-200/60 hover:bg-gray-50 hover:border-gray-300 transition"
+                          >
+                            <div className="flex items-center gap-3 flex-1">
+                              <input
+                                type="checkbox"
+                                name="pekerjaanIds"
+                                value={item.id}
+                                className="w-4 h-4 text-[#800020] rounded border-gray-300 focus:ring-[#800020] cursor-pointer"
+                              />
+                              {/* CHECKBOX & TEKS DIBUAT BOLD/TEGAS */}
+                              <span className="text-xs font-bold text-gray-900 flex-1 leading-relaxed">
+                                {item.namaTugas}
+                              </span>
+                            </div>
+                            <div className="shrink-0 self-end sm:self-auto">
+                              <select
+                                name={`status_${item.id}`}
+                                defaultValue="SEDANG_DIKERJAKAN"
+                                className="text-[11px] bg-white border border-gray-200 rounded-xl px-3 py-1.5 font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] shadow-sm cursor-pointer"
+                              >
+                                <option value="SEDANG_DIKERJAKAN">
+                                  Sedang Dikerjakan
+                                </option>
+                                <option value="SELESAI">Selesai</option>
+                              </select>
+                            </div>
+                          </div>
+                        ))}
+
+                        {groupData.selesai.map((item: any) => (
+                          <div
+                            key={item.id}
+                            className="flex items-center justify-between p-3.5 bg-emerald-50/50 rounded-2xl border border-emerald-200/60"
+                          >
+                            <div className="flex items-center gap-3 flex-1">
+                              <div className="w-4 h-4 bg-emerald-600 text-white rounded flex items-center justify-center shrink-0 shadow-sm">
+                                <CheckCircle className="w-3 h-3" />
+                              </div>
+                              <span className="text-xs font-semibold text-gray-500 line-through flex-1">
+                                {item.namaTugas}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-emerald-700 bg-emerald-100/70 px-3 py-1 rounded-xl text-[11px] font-bold shrink-0">
+                              <Lock className="w-3 h-3" /> Sudah Dilock
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  );
+                },
+              )
+            ) : (
+              <div className="text-center py-10 text-gray-400 text-xs bg-gray-50/50 rounded-2xl border border-dashed border-gray-200">
+                Belum ada data master pekerjaan untuk project dan divisi Anda di
+                database.
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* 2. Kendala Pekerjaan */}
+        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4 transition-all hover:shadow-md">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-2 border-b border-gray-100 pb-3">
+            <AlertCircle className="w-4 h-4 text-amber-500" /> 2. Kendala
+            Pekerjaan
+          </h2>
+          <div>
+            <textarea
+              name="kendala"
+              rows={3}
+              placeholder="Tuliskan kendala yang dihadapi di lapangan jika ada..."
+              className="w-full bg-gray-50/50 border border-gray-200 rounded-2xl p-4 text-sm text-gray-800 focus:bg-white focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition outline-none resize-none"
+            ></textarea>
+          </div>
+        </div>
+
+        {/* 3. Dokumentasi Foto Lapangan */}
+        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4 transition-all hover:shadow-md">
+          <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-2">
+              <Upload className="w-4 h-4 text-[#800020]" /> 3. Dokumentasi Foto
+              Lapangan (Hari Ini)
+            </h2>
+            <span className="text-[10px] font-bold bg-gray-100 text-gray-500 px-2.5 py-0.5 rounded-full">
+              Opsional
+            </span>
+          </div>
+
+          <div className="border-2 border-dashed border-gray-200 hover:border-[#800020]/40 rounded-3xl p-8 text-center bg-gray-50/50 hover:bg-gray-50 transition-all group">
+            <input
+              type="file"
+              name="fotoDokumentasi"
+              accept="image/*"
+              multiple
+              className="w-full text-xs text-gray-500 file:mr-4 file:py-2.5 file:px-5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#800020]/10 file:text-[#800020] hover:file:bg-[#800020]/20 cursor-pointer"
+            />
+          </div>
+        </div>
+
+        {/* Tombol Submit */}
+        <div className="flex justify-end pt-2">
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="w-full sm:w-auto bg-[#800020] hover:bg-[#6a001b] text-white px-10 py-4 rounded-2xl font-bold text-sm shadow-xl shadow-[#800020]/25 transition-all transform hover:-translate-y-0.5 active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            <span>
+              {isSubmitting ? "Mengirim Laporan..." : "Kirim Laporan Harian"}
+            </span>
+          </button>
+        </div>
+      </form>
+    </>
+  );
+}

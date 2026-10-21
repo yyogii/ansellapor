@@ -1,100 +1,125 @@
-"use client";
+import { getSession } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { FileSpreadsheet, Calendar, ChevronDown } from "lucide-react";
+import { redirect } from "next/navigation";
+import InputLaporanFormClient from "./InputLaporanFormClient";
 
-import { useState } from "react";
-import { submitLaporanHarian } from "./actions";
-import {
-  FileSpreadsheet,
-  Calendar,
-  Clock,
-  Users,
-  Upload,
-  AlertCircle,
-  CheckCircle,
-  ChevronDown,
-  Lock,
-  Sparkles,
-  X,
-} from "lucide-react";
-
-export default function InputLaporanPage({
+export default async function InputLaporanPage({
   searchParams,
 }: {
   searchParams: { projectId?: string };
 }) {
-  // Properti data dari server bisa diteruskan atau diambil via props jika diubah ke client/server hybrid.
-  // Di sini kita gunakan struktur interaktif dengan state untuk pop-up animasi.
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const sessionData = session as any;
+  const teknisiId = sessionData.id || sessionData.userId || sessionData.sub;
 
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showModal, setShowModal] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
+  let myProjects: any[] = [];
+  let masterPekerjaan: any[] = [];
+  let allExistingDetails: any[] = [];
+  let latestReportDate: Date | null = null;
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setIsSubmitting(true);
-    setErrorMessage("");
+  try {
+    myProjects = await db.project.findMany({
+      where: {
+        teknisiList: {
+          some: {
+            teknisiId: teknisiId,
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+  } catch (err) {
+    console.error("Gagal ambil project teknisi:", err);
+  }
 
-    const formData = new FormData(event.currentTarget);
-    const result = await submitLaporanHarian(formData);
+  const selectedProjectId = searchParams.projectId || myProjects[0]?.id;
 
-    setIsSubmitting(false);
+  try {
+    if (selectedProjectId) {
+      masterPekerjaan = await db.masterPekerjaanProject.findMany({
+        where: {
+          projectId: selectedProjectId,
+          ...(session?.divisi ? { kategori: session.divisi as any } : {}),
+        },
+        orderBy: { subKategori: "asc" },
+      });
 
-    if (result.success) {
-      setShowModal(true);
-    } else {
-      setErrorMessage(result.error || "Terjadi kesalahan.");
+      const allReports = await db.laporanHarian.findMany({
+        where: {
+          projectId: selectedProjectId,
+        },
+        orderBy: { tanggalLaporan: "desc" },
+        include: {
+          detailPekerjaan: true,
+        },
+      });
+
+      if (allReports.length > 0) {
+        latestReportDate = allReports[0].tanggalLaporan;
+        allExistingDetails = allReports.flatMap((rep) => rep.detailPekerjaan);
+      }
     }
+  } catch (err) {
+    console.error("Gagal ambil data:", err);
+  }
+
+  const defaultDate = new Date();
+  if (latestReportDate) {
+    const lastReportDay = new Date(latestReportDate).setHours(0, 0, 0, 0);
+    const todayDay = new Date().setHours(0, 0, 0, 0);
+
+    if (lastReportDay === todayDay) {
+      defaultDate.setDate(defaultDate.getDate() + 1);
+    }
+  }
+  const formattedDefaultDate = defaultDate.toISOString().split("T")[0];
+
+  const validMasterIds = new Set(masterPekerjaan.map((item) => item.id));
+
+  const taskStatusMap: Record<
+    string,
+    { isSelesai: boolean; statusText: string }
+  > = {};
+
+  allExistingDetails.forEach((det) => {
+    if (det.isCompleted && validMasterIds.has(det.masterPekerjaanId)) {
+      taskStatusMap[det.masterPekerjaanId] = {
+        isSelesai: true,
+        statusText: "Selesai",
+      };
+    }
+  });
+
+  const totalTugas = masterPekerjaan.length;
+  const tugasSelesaiCount = Object.keys(taskStatusMap).length;
+  const progressPersen =
+    totalTugas > 0
+      ? Math.min(100, Math.round((tugasSelesaiCount / totalTugas) * 100))
+      : 0;
+
+  const groupedPekerjaan = masterPekerjaan.reduce((acc: any, item: any) => {
+    const key = item.subKategori || item.kategori || "Lainnya";
+    if (!acc[key]) {
+      acc[key] = { aktif: [], selesai: [] };
+    }
+    if (taskStatusMap[item.id]?.isSelesai) {
+      acc[key].selesai.push(item);
+    } else {
+      acc[key].aktif.push(item);
+    }
+    return acc;
+  }, {});
+
+  async function handleProjectChange(formData: FormData) {
+    "use server";
+    const newProjectId = formData.get("projectIdDisplay");
+    redirect(`/dashboard/input?projectId=${newProjectId}`);
   }
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto pb-16 px-4 sm:px-6 relative">
-      {/* MODAL / POP UP BERANIMASI FADE IN FADE OUT DENGAN MASKOT AYAM ADMIN */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm transition-opacity duration-300 animate-fadeIn">
-          <div className="bg-white rounded-[32px] p-8 max-w-md w-full mx-4 text-center shadow-2xl border border-gray-100 transform transition-all duration-300 scale-100 animate-scaleUp relative overflow-hidden">
-            {/* Background Glow */}
-            <div className="absolute -top-12 -right-12 w-32 h-32 bg-rose-100 rounded-full blur-2xl pointer-events-none" />
-
-            {/* Gambar Maskot Ayam Admin */}
-            <div className="w-36 h-36 mx-auto mb-4 relative drop-shadow-xl animate-bounce">
-              <img
-                src="/ayam-admin.png"
-                alt="Maskot Ayam Admin"
-                className="w-full h-full object-contain"
-              />
-            </div>
-
-            <h3 className="text-xl font-black text-gray-900 tracking-tight">
-              Laporan Berhasil Dikirim!
-            </h3>
-
-            <p className="text-xs sm:text-sm text-gray-600 mt-3 leading-relaxed font-medium">
-              "Terima Kasih, Laporan pekerjaan anda telah kami terima, Stay Safe
-              and Stay Healty. Semangatt!!"
-            </p>
-
-            <div className="mt-7">
-              <button
-                onClick={() => {
-                  setShowModal(false);
-                  window.location.href = "/dashboard/history";
-                }}
-                className="w-full bg-[#800020] hover:bg-[#6a001b] text-white py-3.5 rounded-2xl font-bold text-xs uppercase tracking-wider shadow-lg shadow-[#800020]/25 transition active:scale-95"
-              >
-                Lihat History Laporan
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Jika ada error (misal: Tanggal sudah diisi) */}
-      {errorMessage && (
-        <div className="bg-rose-50 border border-rose-200 text-rose-800 px-5 py-4 rounded-2xl text-xs sm:text-sm font-semibold flex items-center gap-3 shadow-sm animate-shake">
-          <AlertCircle className="w-5 h-5 text-[#800020] shrink-0" />
-          <span>{errorMessage}</span>
-        </div>
-      )}
-
+    <div className="space-y-6 max-w-5xl mx-auto pb-16 px-4 sm:px-6">
       {/* HEADER UTAMA */}
       <div className="bg-gradient-to-r from-[#800020] via-[#990026] to-[#600018] p-6 sm:p-8 rounded-3xl shadow-xl text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 relative overflow-hidden">
         <div className="absolute -right-10 -bottom-10 w-48 h-48 bg-white/5 rounded-full blur-2xl pointer-events-none" />
@@ -111,93 +136,71 @@ export default function InputLaporanPage({
             </p>
           </div>
         </div>
+
+        {/* Badge Progress Header */}
+        <div className="bg-white/10 backdrop-blur-md border border-white/20 px-5 py-3 rounded-2xl flex items-center gap-4 relative z-10 w-full sm:w-auto justify-between sm:justify-start">
+          <div className="text-left">
+            <div className="text-[10px] uppercase tracking-wider font-bold text-red-200">
+              Progress
+            </div>
+            <div className="text-xl font-black">{progressPersen}%</div>
+          </div>
+          <div className="h-8 w-px bg-white/20" />
+          <div className="text-xs text-red-100">
+            <span className="font-bold">{tugasSelesaiCount}</span> dari{" "}
+            {totalTugas} selesai
+          </div>
+        </div>
       </div>
 
-      {/* FORM UTAMA */}
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* CHECKLIST PEKERJAAN (DENGAN TEKS CHECKBOX BOLD) */}
-        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4">
-          <div className="border-b border-gray-100 pb-3 flex items-center justify-between">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-2">
-              <CheckCircle className="w-4 h-4 text-[#800020]" />
-              1. Checklist Pekerjaan Teknisi
-            </h2>
-          </div>
-          <p className="text-xs text-gray-500">
-            Centang tugas dan pilih status penyelesaiannya untuk hari ini.
-          </p>
-
-          {/* Contoh Tampilan Item Tugas dengan Checkbox Bold */}
-          <div className="space-y-3 pt-2">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-gray-50/70 rounded-2xl border border-gray-200/60 hover:border-gray-300 transition">
-              <div className="flex items-center gap-3 flex-1">
-                <input
-                  type="checkbox"
-                  name="pekerjaanIds"
-                  value="contoh-id-pekerjaan"
-                  className="w-4 h-4 text-[#800020] rounded border-gray-300 focus:ring-[#800020] cursor-pointer"
-                />
-                {/* Checkbox dan teks dibuat Bold */}
-                <span className="text-xs font-bold text-gray-900 flex-1 leading-relaxed">
-                  Pemasangan Rangka Utama & Instalasi Modul
-                </span>
-              </div>
-              <div className="shrink-0 self-end sm:self-auto">
-                <select
-                  name="status_contoh"
-                  defaultValue="SEDANG_DIKERJAKAN"
-                  className="text-[11px] bg-white border border-gray-200 rounded-xl px-3 py-1.5 font-bold text-gray-800 shadow-sm cursor-pointer"
-                >
-                  <option value="SEDANG_DIKERJAKAN">Sedang Dikerjakan</option>
-                  <option value="SELESAI">Selesai</option>
-                </select>
-              </div>
+      {/* Bagian Ganti Project */}
+      <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4 transition-all hover:shadow-md">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-2">
+          <Calendar className="w-4 h-4 text-[#800020]" /> Pilih Project
+        </h2>
+        <form
+          action={handleProjectChange}
+          className="flex flex-col sm:flex-row gap-3 items-end"
+        >
+          <div className="w-full flex-1">
+            <label className="block text-xs font-semibold text-gray-600 mb-1.5">
+              Project Anda
+            </label>
+            <div className="relative">
+              <select
+                name="projectIdDisplay"
+                defaultValue={selectedProjectId}
+                required
+                className="w-full bg-gray-50/50 border border-gray-200 rounded-2xl px-4 py-3 text-sm text-gray-800 focus:bg-white focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition outline-none cursor-pointer appearance-none"
+              >
+                {myProjects.map((p: any) => (
+                  <option key={p.id} value={p.id}>
+                    {p.namaProject || p.nama || p.id}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-4 top-3.5 w-4 h-4 text-gray-400 pointer-events-none" />
             </div>
           </div>
-        </div>
-
-        {/* 2. KENDALA PEKERJAAN */}
-        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-2 border-b border-gray-100 pb-3">
-            <AlertCircle className="w-4 h-4 text-amber-500" /> 2. Kendala
-            Pekerjaan
-          </h2>
-          <textarea
-            name="kendala"
-            rows={3}
-            placeholder="Tuliskan kendala yang dihadapi di lapangan jika ada..."
-            className="w-full bg-gray-50/50 border border-gray-200 rounded-2xl p-4 text-sm text-gray-800 focus:bg-white focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] outline-none resize-none"
-          ></textarea>
-        </div>
-
-        {/* 3. DOKUMENTASI FOTO */}
-        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-2 border-b border-gray-100 pb-3">
-            <Upload className="w-4 h-4 text-[#800020]" /> 3. Dokumentasi Foto
-            Lapangan
-          </h2>
-          <input
-            type="file"
-            name="fotoDokumentasi"
-            accept="image/*"
-            multiple
-            className="w-full text-xs text-gray-500 file:mr-4 file:py-2.5 file:px-5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#800020]/10 file:text-[#800020] cursor-pointer"
-          />
-        </div>
-
-        {/* TOMBOL SUBMIT */}
-        <div className="flex justify-end pt-2">
           <button
             type="submit"
-            disabled={isSubmitting}
-            className="w-full sm:w-auto bg-[#800020] hover:bg-[#6a001b] text-white px-10 py-4 rounded-2xl font-bold text-sm shadow-xl shadow-[#800020]/25 transition flex items-center justify-center gap-2 disabled:opacity-50"
+            className="w-full sm:w-auto bg-gray-100 hover:bg-gray-200 text-gray-700 px-6 py-3 rounded-2xl text-xs font-bold transition shrink-0 shadow-sm active:scale-95"
           >
-            <span>
-              {isSubmitting ? "Mengirim Laporan..." : "Kirim Laporan Harian"}
-            </span>
+            Muat Project
           </button>
-        </div>
-      </form>
+        </form>
+      </div>
+
+      {/* Form Client Interaktif dengan fitur Pop-up & Animasi */}
+      <InputLaporanFormClient
+        selectedProjectId={selectedProjectId}
+        formattedDefaultDate={formattedDefaultDate}
+        progressPersen={progressPersen}
+        tugasSelesaiCount={tugasSelesaiCount}
+        totalTugas={totalTugas}
+        groupedPekerjaan={groupedPekerjaan}
+        divisiName={sessionData?.divisi || "Umum"}
+      />
     </div>
   );
 }
