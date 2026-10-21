@@ -1,23 +1,64 @@
-import type { Metadata } from "next";
-import LoadingScreen from "@/components/LoadingScreen";
-import "./globals.css";
+import { getSession } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { Search } from "lucide-react";
+import NotificationBell from "@/components/NotificationBell";
+import SidebarTeknisi from "@/components/SidebarTeknisi";
 
-export const metadata: Metadata = {
-  title: "AnsellLapor - Technician Work System",
-  description: "Aplikasi pelaporan kerja teknisi Ansell",
-};
-
-export default function RootLayout({
+export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const session = await getSession();
+
+  if (!session) {
+    redirect("/login");
+  }
+
   return (
-    <html lang="id">
-      <body className="bg-slate-900 text-slate-100 antialiased selection:bg-[#800020] selection:text-white">
-        <LoadingScreen />
-        {children}
-      </body>
-    </html>
+    <div className="flex min-h-screen bg-[#F6F7F9] text-slate-900 font-sans selection:bg-[#800020] selection:text-white">
+      {/* SIDEBAR CLIENT COMPONENT */}
+      <SidebarTeknisi session={session} />
+
+      {/* MAIN CONTENT AREA */}
+      <div className="flex min-w-0 flex-1 flex-col md:ml-[270px]">
+        {/* TOP HEADER */}
+        <header className="sticky top-0 z-30 flex h-[68px] items-center justify-between border-b border-slate-200/80 bg-white/90 px-5 backdrop-blur-xl sm:px-7">
+          <div className="flex w-full max-w-[420px] items-center">
+            <div className="relative w-full">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Cari barang, project, atau keterangan..."
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-[11px] font-medium text-slate-800 placeholder:text-slate-400 outline-none transition-all focus:border-[#800020]/40 focus:bg-white focus:ring-4 focus:ring-[#800020]/5"
+              />
+            </div>
+          </div>
+
+          <div className="ml-4 flex shrink-0 items-center gap-3">
+            <NotificationBell />
+            <div className="hidden h-8 w-px bg-slate-200 sm:block" />
+            <div className="flex items-center gap-2.5">
+              <div className="hidden text-right sm:block">
+                <p className="max-w-[150px] truncate text-[11px] font-bold text-slate-800">
+                  {session.nama}
+                </p>
+                <p className="mt-0.5 text-[9px] font-medium text-slate-500">
+                  {session.divisi ? `Teknisi ${session.divisi}` : session.role}
+                </p>
+              </div>
+              <div className="relative">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#A50032]/30 bg-gradient-to-br from-[#800020] to-[#500010] text-[11px] font-black uppercase text-white shadow-[0_5px_15px_rgba(128,0,32,0.18)]">
+                  {session.nama?.charAt(0)?.toUpperCase() || "T"}
+                </div>
+                <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-400" />
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <main className="min-h-[calc(100vh-68px)] flex-1">{children}</main>
+      </div>
+    </div>
   );
 }
