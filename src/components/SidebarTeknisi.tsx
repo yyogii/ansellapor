@@ -9,7 +9,6 @@ import {
   History,
   PackageMinus,
   AlertTriangle,
-  User,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -35,6 +34,7 @@ export default function SidebarTeknisi({ session }: { session: any }) {
       <div className="relative flex h-[76px] shrink-0 items-center justify-between border-b border-white/[0.06] bg-[#090E1C] px-4">
         <Link
           href="/dashboard"
+          prefetch={true}
           className="flex min-w-0 items-center gap-3 overflow-hidden"
         >
           <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#A50032]/40 bg-[#52001B]">
@@ -59,53 +59,60 @@ export default function SidebarTeknisi({ session }: { session: any }) {
           )}
         </Link>
 
+        {/* TOMBOL TOGGLE DIPERBAIKI POSISINYA AGAR TIDAK MEPET/TERPOTONG */}
         <button
           onClick={() => setIsCollapsed(!isCollapsed)}
-          className="absolute -right-3 top-6 flex h-6 w-6 items-center justify-center rounded-full border border-slate-700 bg-[#090E1C] text-slate-300 hover:bg-[#800020] hover:text-white transition shadow-md z-50"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-700 bg-[#070B17] text-slate-300 hover:bg-[#800020] hover:text-white transition-all shadow-md cursor-pointer"
+          title={isCollapsed ? "Buka Sidebar" : "Tutup Sidebar"}
         >
           {isCollapsed ? (
-            <ChevronRight className="h-3.5 w-3.5" />
+            <ChevronRight className="h-4 w-4" />
           ) : (
-            <ChevronLeft className="h-3.5 w-3.5" />
+            <ChevronLeft className="h-4 w-4" />
           )}
         </button>
       </div>
 
-      {/* NAVIGATION */}
+      {/* NAVIGATION (DITAMBAHKAN PREFETCH AGAR INSTAN) */}
       <div className="flex-1 overflow-y-auto px-3 py-5 space-y-1">
         <Link
           href="/dashboard"
+          prefetch={true}
           className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[12px] font-semibold transition ${isActive("/dashboard") ? "bg-[#800020] text-white" : "text-slate-300 hover:bg-[#800020]/10 hover:text-white"}`}
         >
-          <LayoutDashboard className="h-4 w-4" />
+          <LayoutDashboard className="h-4 w-4 shrink-0" />
           {!isCollapsed && <span>Dashboard</span>}
         </Link>
         <Link
           href="/dashboard/input"
+          prefetch={true}
           className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[12px] font-semibold transition ${isActive("/dashboard/input") ? "bg-[#800020] text-white" : "text-slate-300 hover:bg-[#800020]/10 hover:text-white"}`}
         >
-          <FileSpreadsheet className="h-4 w-4" />
+          <FileSpreadsheet className="h-4 w-4 shrink-0" />
           {!isCollapsed && <span>Input Laporan</span>}
         </Link>
         <Link
           href="/dashboard/history"
+          prefetch={true}
           className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[12px] font-semibold transition ${isActive("/dashboard/history") ? "bg-[#800020] text-white" : "text-slate-300 hover:bg-[#800020]/10 hover:text-white"}`}
         >
-          <History className="h-4 w-4" />
+          <History className="h-4 w-4 shrink-0" />
           {!isCollapsed && <span>History Laporan</span>}
         </Link>
         <Link
           href="/dashboard/barang"
+          prefetch={true}
           className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[12px] font-semibold transition ${isActive("/dashboard/barang") ? "bg-[#800020] text-white" : "text-slate-300 hover:bg-[#800020]/10 hover:text-white"}`}
         >
-          <PackageMinus className="h-4 w-4" />
+          <PackageMinus className="h-4 w-4 shrink-0" />
           {!isCollapsed && <span>Barang Kurang</span>}
         </Link>
         <Link
           href="/dashboard/kendala"
+          prefetch={true}
           className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[12px] font-semibold transition ${isActive("/dashboard/kendala") ? "bg-[#800020] text-white" : "text-slate-300 hover:bg-[#800020]/10 hover:text-white"}`}
         >
-          <AlertTriangle className="h-4 w-4" />
+          <AlertTriangle className="h-4 w-4 shrink-0" />
           {!isCollapsed && <span>Laporan Kendala</span>}
         </Link>
 
@@ -113,10 +120,10 @@ export default function SidebarTeknisi({ session }: { session: any }) {
         <div className="pt-2">
           <button
             onClick={() => setIsAnsellInfoOpen(!isAnsellInfoOpen)}
-            className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-[12px] font-semibold text-slate-300 hover:bg-[#800020]/10 hover:text-white transition"
+            className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-[12px] font-semibold text-slate-300 hover:bg-[#800020]/10 hover:text-white transition cursor-pointer"
           >
             <div className="flex items-center gap-3">
-              <Megaphone className="h-4 w-4 text-[#C75A78]" />
+              <Megaphone className="h-4 w-4 text-[#C75A78] shrink-0" />
               {!isCollapsed && <span>Ansell Info</span>}
             </div>
             {!isCollapsed && (
@@ -133,16 +140,18 @@ export default function SidebarTeknisi({ session }: { session: any }) {
             >
               <Link
                 href="/dashboard/info/pengumuman"
-                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-[11px] font-medium text-slate-400 hover:text-white hover:bg-white/5"
+                prefetch={true}
+                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-[11px] font-medium text-slate-400 hover:text-white hover:bg-white/5 transition"
               >
-                <Megaphone className="h-3.5 w-3.5 text-[#C75A78]" />
+                <Megaphone className="h-3.5 w-3.5 text-[#C75A78] shrink-0" />
                 {!isCollapsed && <span>Pengumuman</span>}
               </Link>
               <Link
                 href="/dashboard/info/sop"
-                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-[11px] font-medium text-slate-400 hover:text-white hover:bg-white/5"
+                prefetch={true}
+                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-[11px] font-medium text-slate-400 hover:text-white hover:bg-white/5 transition"
               >
-                <BookOpen className="h-3.5 w-3.5 text-[#C75A78]" />
+                <BookOpen className="h-3.5 w-3.5 text-[#C75A78] shrink-0" />
                 {!isCollapsed && <span>Standar Kerja (SOP)</span>}
               </Link>
             </div>
@@ -170,9 +179,9 @@ export default function SidebarTeknisi({ session }: { session: any }) {
         <form action={logoutAction}>
           <button
             type="submit"
-            className="flex w-full items-center gap-3 rounded-xl border border-[#800020]/30 bg-[#800020]/[0.045] px-3 py-2.5 text-[#D86A87] hover:bg-[#800020]/15 transition"
+            className="flex w-full items-center gap-3 rounded-xl border border-[#800020]/30 bg-[#800020]/[0.045] px-3 py-2.5 text-[#D86A87] hover:bg-[#800020]/15 transition cursor-pointer"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-4 w-4 shrink-0" />
             {!isCollapsed && (
               <span className="text-[10px] font-bold">Keluar Sistem</span>
             )}
