@@ -12,10 +12,11 @@ export default async function LaporanKendalaPage({
 }: {
   searchParams: Promise<{ projectId?: string }>;
 }) {
+  // 1. Resolve searchParams secara aman
   const resolvedSearchParams = await searchParams;
-  const requestedProjectId = resolvedSearchParams.projectId;
+  const requestedProjectId = resolvedSearchParams?.projectId;
 
-  // 1. Ambil session user aktif
+  // 2. Ambil session user aktif
   const session = await getSession();
   if (!session) {
     redirect("/login");
@@ -23,19 +24,24 @@ export default async function LaporanKendalaPage({
 
   const currentTeknisi = {
     id: session.id,
-    nama: session.nama,
+    nama: session.nama || "Teknisi",
     role: session.role || "TEKNISI",
   };
 
   const isAdmin =
     currentTeknisi.role === "ADMIN" || currentTeknisi.role === "SUPER_ADMIN";
 
-  // 2. Ambil daftar project
-  const allProjects = await db.project.findMany({
-    orderBy: { createdAt: "desc" },
-  });
+  // 3. Ambil daftar project dari database
+  let allProjects: any[] = [];
+  try {
+    allProjects = await db.project.findMany({
+      orderBy: { createdAt: "desc" },
+    });
+  } catch (err) {
+    console.error("Gagal mengambil data project:", err);
+  }
 
-  if (allProjects.length === 0) {
+  if (!allProjects || allProjects.length === 0) {
     return (
       <div className="flex min-h-[70vh] items-center justify-center p-6">
         <div className="max-w-md rounded-3xl border border-rose-100 bg-white p-8 text-center shadow-xl">
@@ -54,7 +60,7 @@ export default async function LaporanKendalaPage({
     );
   }
 
-  // 3. Tentukan project aktif
+  // 4. Tentukan project aktif
   const currentProject =
     allProjects.find((p) => p.id === requestedProjectId) || allProjects[0];
 
@@ -62,44 +68,58 @@ export default async function LaporanKendalaPage({
     redirect(`/dashboard/kendala?projectId=${currentProject.id}`);
   }
 
-  // 4. Filter Kueri: Jika TEKNISI, hanya ambil milik teknisi yang sedang login
-  const kendalaWhereCondition: any = {
-    projectId: currentProject.id,
-  };
-  const laporanHarianWhereCondition: any = {
-    projectId: currentProject.id,
-    catatanKendala: {
-      not: null,
-    },
-  };
+  // 5. Query Data Kendala Khusus (LaporanKendala) - Sangat Aman
+  let rawKendalaKhusus: any[] = [];
+  try {
+    const whereKhusus: any = { projectId: currentProject.id };
+    if (!isAdmin) {
+      whereKhusus.teknisiId = currentTeknisi.id;
+    }
 
-  if (!isAdmin) {
-    kendalaWhereCondition.teknisiId = currentTeknisi.id;
-    laporanHarianWhereCondition.teknisiId = currentTeknisi.id;
+    rawKendalaKhusus = await db.laporanKendala.findMany({
+      where: whereKhusus,
+      include: { teknisi: true },
+      orderBy: { tanggalLaporan: "desc" },
+    });
+  } catch (err) {
+    console.error("Error fetching LaporanKendala:", err);
   }
 
-  // 5. Fetch Kendala Khusus (LaporanKendala)
-  const rawKendalaKhusus = await db.laporanKendala.findMany({
-    where: kendalaWhereCondition,
-    include: { teknisi: true },
-    orderBy: { tanggalLaporan: "desc" },
-  });
+  // 6. Query Data Kendala dari Laporan Harian - Sangat Aman
+  let rawKendalaHarian: any[] = [];
+  try {
+    const whereHarian: any = { projectId: currentProject.id };
+    if (!isAdmin) {
+      whereHarian.teknisiId = currentTeknisi.id;
+    }
 
-  // 6. Fetch Kendala dari Input Laporan Harian (LaporanHarian yang memuat kendala)
-  const rawKendalaHarian = await db.laporanHarian.findMany({
-    where: laporanHarianWhereCondition,
-    include: { teknisi: true },
-    orderBy: { createdAt: "desc" }, // Menggunakan createdAt agar sesuai skema Prisma LaporanHarian
-  });
+    rawKendalaHarian = await db.laporanHarian.findMany({
+      where: whereHarian,
+      include: { teknisi: true },
+      orderBy: { createdAt: "desc" },
+    });
+  } catch (err) {
+    console.error("Error fetching LaporanHarian:", err);
+  }
 
-  // 7. Unifikasi Data dari Kedua Sumber
+  // 7. Safe Date Parser Helper (Menghindari RangeError: Invalid time value)
+  const safeFormatDate = (dateVal: any) => {
+    if (!dateVal) return "-";
+    try {
+      const d = new Date(dateVal);
+      if (isNaN(d.getTime())) return "-";
+      return d.toISOString().split("T")[0];
+    } catch {
+      return "-";
+    }
+  };
+
+  // 8. Unifikasi Data
   const listKendalaKhususFormatted = (rawKendalaKhusus || []).map(
     (item: any) => ({
       id: item.id,
       projectId: item.projectId,
-      tanggal: item.tanggalLaporan
-        ? new Date(item.tanggalLaporan).toISOString().split("T")[0]
-        : "-",
+      tanggal: safeFormatDate(item.tanggalLaporan || item.createdAt),
       lokasi: item.lokasi || "Lokasi Project",
       deskripsiKendala: item.catatanKendala || "-",
       status: item.status || "OPEN",
@@ -114,35 +134,33 @@ export default async function LaporanKendalaPage({
     .filter(
       (item: any) =>
         item.catatanKendala &&
+        typeof item.catatanKendala === "string" &&
         item.catatanKendala.trim() !== "" &&
-        item.catatanKendala !== "-",
+        item.catatanKendala.trim() !== "-",
     )
-    .map((item: any) => {
-      // Ambil nilai tanggal dari item.createdAt atau fallback ke item.tanggal jika berupa Date
-      const dateVal = item.createdAt || item.tanggal;
-      return {
-        id: `harian-${item.id}`,
-        projectId: item.projectId,
-        tanggal: dateVal ? new Date(dateVal).toISOString().split("T")[0] : "-",
-        lokasi: "Laporan Harian Kerja",
-        deskripsiKendala: item.catatanKendala,
-        status: "OPEN",
-        catatanAdmin: null,
-        teknisiId: item.teknisiId,
-        namaPelapor: item.teknisi?.nama || currentTeknisi.nama,
-        sumber: "LAPORAN_HARIAN" as const,
-      };
-    });
+    .map((item: any) => ({
+      id: `harian-${item.id}`,
+      projectId: item.projectId,
+      tanggal: safeFormatDate(item.createdAt || item.tanggal),
+      lokasi: "Laporan Harian Kerja",
+      deskripsiKendala: item.catatanKendala,
+      status: "OPEN",
+      catatanAdmin: null,
+      teknisiId: item.teknisiId,
+      namaPelapor: item.teknisi?.nama || currentTeknisi.nama,
+      sumber: "LAPORAN_HARIAN" as const,
+    }));
 
-  // Gabung & Urutkan berdasarkan tanggal terbaru
   const combinedKendalaList = [
     ...listKendalaKhususFormatted,
     ...listKendalaHarianFormatted,
-  ].sort(
-    (a, b) => new Date(b.tanggal).getTime() - new Date(a.tanggal).getTime(),
-  );
+  ].sort((a, b) => {
+    const timeA = a.tanggal !== "-" ? new Date(a.tanggal).getTime() : 0;
+    const timeB = b.tanggal !== "-" ? new Date(b.tanggal).getTime() : 0;
+    return timeB - timeA;
+  });
 
-  // 8. Server Action
+  // 9. Server Action
   const teknisiId = currentTeknisi.id;
   const currentTeknisiNama = currentTeknisi.nama;
 
