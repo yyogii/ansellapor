@@ -20,10 +20,11 @@ export default async function DashboardLayout({
       {/* SIDEBAR CLIENT COMPONENT */}
       <SidebarTeknisi session={session} />
 
-      {/* MAIN CONTENT AREA */}
-      <div className="flex min-w-0 flex-1 flex-col md:ml-[270px]">
+      {/* MAIN WRAPPER AREA (MARGIN HANYA DI SINI) */}
+      <div className="flex min-w-0 flex-1 flex-col transition-all duration-300 md:ml-[270px]">
         {/* TOP HEADER */}
-        <header className="sticky top-0 z-30 flex h-[68px] items-center justify-between border-b border-slate-200/80 bg-white/90 px-5 backdrop-blur-xl sm:px-7">
+        <header className="sticky top-0 z-30 flex h-[68px] items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 sm:px-7 pl-16 md:pl-7 backdrop-blur-xl">
+          {/* BAR PENCARIAN */}
           <div className="flex w-full max-w-[420px] items-center">
             <div className="relative w-full">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -35,6 +36,7 @@ export default async function DashboardLayout({
             </div>
           </div>
 
+          {/* PROFIL & NOTIFIKASI */}
           <div className="ml-4 flex shrink-0 items-center gap-3">
             <NotificationBell />
             <div className="hidden h-8 w-px bg-slate-200 sm:block" />
@@ -57,8 +59,9 @@ export default async function DashboardLayout({
           </div>
         </header>
 
-        <main className="pt-16 md:pt-0 md:pl-[270px] transition-all">
-          {children}
+        {/* MAIN CONTENT CONTAINER (CENTERED AUTO) */}
+        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+          <div className="mx-auto max-w-7xl">{children}</div>
         </main>
       </div>
     </div>

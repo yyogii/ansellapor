@@ -27,54 +27,44 @@ export default function SidebarTeknisi({ session }: { session: any }) {
 
   const isActive = (path: string) => pathname === path;
 
-  // Tutup sidebar mobile secara otomatis saat perpindahan halaman/halaman berubah
+  // Tutup sidebar mobile otomatis saat pindah halaman
   useEffect(() => {
     setIsMobileOpen(false);
   }, [pathname]);
 
   return (
     <>
-      {/* 1. NAVBAR MOBILE TOGGLE BAR (Tampil khusus di layar HP / md:hidden) */}
-      <div className="md:hidden fixed top-0 left-0 right-0 h-14 bg-[#090E1C] border-b border-white/[0.06] z-30 flex items-center justify-between px-4 text-white shadow-md">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setIsMobileOpen(!isMobileOpen)}
-            className="p-2 rounded-xl bg-white/5 border border-white/10 text-slate-200 hover:text-white hover:bg-[#800020] transition active:scale-95 cursor-pointer"
-            aria-label="Toggle Navigation Menu"
-          >
-            {isMobileOpen ? (
-              <X className="h-5 w-5" />
-            ) : (
-              <Menu className="h-5 w-5" />
-            )}
-          </button>
-          <div className="flex items-center gap-2">
-            <div className="h-7 w-7 rounded-lg bg-[#52001B] border border-[#A50032]/40 p-1 flex items-center justify-center">
-              <img
-                src="/logoansell.png"
-                alt="ANSELLAPOR"
-                className="h-full w-full object-contain"
-              />
-            </div>
-            <span className="text-sm font-black tracking-tight">
-              ANSEL<span className="text-[#B00035]">LAPOR</span>
-            </span>
-          </div>
-        </div>
-      </div>
+      {/* ========================================== */}
+      {/* 1. TOMBOL FLOATING TOGGLE KHUSUS MOBILE    */}
+      {/* ========================================== */}
+      <button
+        onClick={() => setIsMobileOpen(!isMobileOpen)}
+        className="md:hidden fixed top-3 left-3 z-50 flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-[#800020] text-white shadow-lg active:scale-95 transition-all cursor-pointer"
+        aria-label="Buka Menu Sidebar"
+      >
+        {isMobileOpen ? (
+          <X className="h-5 w-5" />
+        ) : (
+          <Menu className="h-5 w-5" />
+        )}
+      </button>
 
-      {/* 2. BACKDROP OVERLAY UNTUK MOBILE (Saat Sidebar HP Terbuka) */}
+      {/* ========================================== */}
+      {/* 2. BACKDROP OVERLAY KHUSUS MOBILE          */}
+      {/* ========================================== */}
       {isMobileOpen && (
         <div
           onClick={() => setIsMobileOpen(false)}
-          className="md:hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm transition-opacity duration-300"
+          className="md:hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm transition-opacity"
         />
       )}
 
-      {/* 3. SIDEBAR UTAMA */}
+      {/* ========================================== */}
+      {/* 3. SIDEBAR UTAMA (MOBILE & DESKTOP)        */}
+      {/* ========================================== */}
       <aside
         className={`fixed inset-y-0 left-0 z-50 flex flex-col overflow-hidden border-r border-white/[0.06] bg-[#070B17] text-slate-300 shadow-[8px_0_35px_rgba(0,0,0,0.25)] transition-all duration-300 ${
-          // Pengaturan Responsif Layar Mobile vs Desktop
+          // Aturan Responsif Mobile Slide-in vs Desktop Sticky
           isMobileOpen
             ? "translate-x-0 w-[270px]"
             : "-translate-x-full md:translate-x-0"
@@ -117,7 +107,7 @@ export default function SidebarTeknisi({ session }: { session: any }) {
             <X className="h-4 w-4" />
           </button>
 
-          {/* Tombol Collapse Khusus Desktop */}
+          {/* Tombol Collapse Toggle Khusus Desktop */}
           <button
             onClick={() => setIsCollapsed(!isCollapsed)}
             className="hidden md:flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-700 bg-[#070B17] text-slate-300 hover:bg-[#800020] hover:text-white transition-all shadow-md cursor-pointer"
