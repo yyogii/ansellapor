@@ -57,7 +57,9 @@ export default async function DashboardLayout({
           </div>
         </header>
 
-        <main className="min-h-[calc(100vh-68px)] flex-1">{children}</main>
+        <main className="pt-16 md:pt-0 md:pl-[270px] transition-all">
+          {children}
+        </main>
       </div>
     </div>
   );
