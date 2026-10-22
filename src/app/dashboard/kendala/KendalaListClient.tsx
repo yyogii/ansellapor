@@ -1,20 +1,26 @@
-// src/app/dashboard/kendala/KendalaListClient.tsx
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
-  Calendar,
+  Building2,
   MapPin,
-  Search,
   Send,
-  Eye,
+  CheckCircle2,
+  Clock,
+  UserCheck,
+  Sparkles,
+  FileText,
   X,
-  MessageSquare,
-  PlusCircle,
-  ShieldCheck,
+  Info,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
+
+interface ProjectItem {
+  id: string;
+  nama: string;
+  lokasi: string;
+}
 
 interface KendalaItem {
   id: string;
@@ -24,14 +30,9 @@ interface KendalaItem {
   deskripsiKendala: string;
   status: string;
   catatanAdmin?: string | null;
-  teknisiId?: string;
-  namaPelapor?: string;
-}
-
-interface ProjectItem {
-  id: string;
-  nama: string;
-  lokasi?: string;
+  teknisiId: string;
+  namaPelapor: string;
+  sumber: "LAPORAN_KENDALA" | "LAPORAN_HARIAN";
 }
 
 interface KendalaListClientProps {
@@ -42,7 +43,7 @@ interface KendalaListClientProps {
     nama: string;
   };
   currentProjectId: string;
-  createKendalaAction: (data: {
+  createKendalaAction: (formData: {
     projectId: string;
     lokasi: string;
     catatanKendala: string;
@@ -57,331 +58,393 @@ export default function KendalaListClient({
   createKendalaAction,
 }: KendalaListClientProps) {
   const router = useRouter();
+  const [isPending, startTransition] = useTransition();
 
-  const [selectedProject, setSelectedProject] =
-    useState<string>(currentProjectId);
-  const [searchQuery, setSearchQuery] = useState("");
+  // Form State
   const [lokasi, setLokasi] = useState("");
   const [catatanKendala, setCatatanKendala] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [selectedKendala, setSelectedKendala] = useState<KendalaItem | null>(
-    null,
-  );
 
+  // Modal Pop-Up Success State
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+
+  // Handle Pilih Project
   const handleProjectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const newId = e.target.value;
-    setSelectedProject(newId);
-    router.push(`/dashboard/kendala?projectId=${newId}`);
+    const newProjectId = e.target.value;
+    startTransition(() => {
+      router.push(`/dashboard/kendala?projectId=${newProjectId}`);
+    });
   };
 
-  const filteredData = daftarKendala.filter(
-    (item) =>
-      item.deskripsiKendala.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.lokasi.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (item.namaPelapor &&
-        item.namaPelapor.toLowerCase().includes(searchQuery.toLowerCase())),
-  );
-
+  // Handle Submit Form Kendala
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedProject || !lokasi || !catatanKendala) {
-      alert("Mohon lengkapi semua field form!");
-      return;
-    }
+    if (!lokasi.trim() || !catatanKendala.trim()) return;
 
-    setIsLoading(true);
-    try {
-      await createKendalaAction({
-        projectId: selectedProject,
-        lokasi,
-        catatanKendala,
-      });
-      setLokasi("");
-      setCatatanKendala("");
-      router.refresh();
-    } catch (error) {
-      alert("Terjadi kesalahan saat mengirim data.");
-    } finally {
-      setIsLoading(false);
-    }
+    startTransition(async () => {
+      try {
+        await createKendalaAction({
+          projectId: currentProjectId,
+          lokasi,
+          catatanKendala,
+        });
+
+        // Reset Form
+        setLokasi("");
+        setCatatanKendala("");
+
+        // Tampilkan Modal Pop-up Sukses Interaktif
+        setShowSuccessModal(true);
+      } catch (err) {
+        console.error("Gagal mengirim kendala:", err);
+      }
+    });
   };
 
-  return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16 px-4 sm:px-6">
-      {/* Banner Header */}
-      <div className="relative overflow-hidden bg-gradient-to-r from-red-900 via-red-800 to-rose-900 p-6 sm:p-8 rounded-3xl shadow-lg text-white space-y-4">
-        <div className="absolute -right-10 -bottom-10 w-48 h-48 bg-white/5 rounded-full blur-2xl pointer-events-none" />
+  const selectedProject = projects.find((p) => p.id === currentProjectId);
 
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
-          <div className="flex items-start sm:items-center gap-4">
-            <div className="p-3 bg-white/10 backdrop-blur-md text-white rounded-2xl border border-white/10 shadow-inner shrink-0 mt-1 sm:mt-0">
-              <AlertTriangle className="w-6 h-6" />
+  return (
+    <div className="space-y-6 pb-12">
+      {/* ================= BANNER HEADER MAROON GLASSMORPHISM ================= */}
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#800020] via-[#500010] to-[#2B0009] p-6 sm:p-8 text-white shadow-2xl border border-white/10">
+        <div className="absolute -right-10 -top-10 h-64 w-64 rounded-full bg-rose-500/10 blur-3xl pointer-events-none" />
+        <div className="relative z-10 flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-[10px] font-bold tracking-widest text-rose-200 border border-white/10 uppercase">
+              <AlertTriangle className="h-3.5 w-3.5 text-rose-300" />
+              Sistem Pelaporan Kendala Lapangan
             </div>
-            <div className="space-y-1">
-              <div>
-                <span className="text-[10px] tracking-wider uppercase font-semibold text-red-200 bg-black/20 px-2.5 py-0.5 rounded-full border border-white/10 inline-block">
-                  Pusat Bantuan & Hambatan Lapangan
+            <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
+              Laporan Kendala Lapangan
+            </h1>
+            <p className="max-w-xl text-xs font-normal text-rose-100/80 leading-relaxed">
+              Laporkan hambatan teknis, kerusakan alat, atau material bermasalah
+              secara langsung agar tim admin & supervisor dapat segera memproses
+              tindakan penanganan.
+            </p>
+          </div>
+
+          {/* SELECTOR PROJECT DROP DOWN */}
+          <div className="shrink-0 w-full md:w-auto">
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-rose-200 mb-1.5">
+              Pilih Project Aktif:
+            </label>
+            <div className="relative">
+              <select
+                value={currentProjectId}
+                onChange={handleProjectChange}
+                disabled={isPending}
+                className="w-full md:w-64 appearance-none rounded-2xl border border-white/20 bg-white/10 py-3 pl-10 pr-10 text-xs font-bold text-white shadow-lg backdrop-blur-md outline-none focus:border-rose-300 focus:bg-white/20 transition cursor-pointer"
+              >
+                {projects.map((p) => (
+                  <option
+                    key={p.id}
+                    value={p.id}
+                    className="bg-[#1a0007] text-white"
+                  >
+                    {p.nama}
+                  </option>
+                ))}
+              </select>
+              <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-rose-300 pointer-events-none" />
+              <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[10px] text-rose-200 pointer-events-none">
+                ▼
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ================= GRID FORM & DAFTAR KENDALA ================= */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* FORM BUAT KENDALA BARU (4 COLUMNS) */}
+        <div className="lg:col-span-5 bg-white rounded-3xl p-6 shadow-xl border border-slate-100 space-y-5">
+          <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-rose-50 border border-rose-100 text-[#800020]">
+              <AlertTriangle className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Input Kendala Baru
+              </h2>
+              <p className="text-[11px] text-slate-500 font-medium">
+                Project:{" "}
+                <span className="font-bold text-[#800020]">
+                  {selectedProject?.nama}
                 </span>
-              </div>
-              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">
-                Pusat Kendala Lapangan
-              </h1>
-              <p className="text-xs sm:text-sm text-red-100 font-medium">
-                Laporkan hambatan atau masalah teknis di project aktif Anda agar
-                segera ditindaklanjuti Admin.
               </p>
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-2 text-xs bg-white/10 backdrop-blur-md text-white border border-white/10 px-4 py-2.5 rounded-2xl font-bold shadow-sm self-start md:self-auto">
-            <ShieldCheck className="w-4 h-4 text-red-300" />
-            Total Kendala Project Ini:{" "}
-            <span className="font-mono">{filteredData.length}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Grid Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Form Input Kendala */}
-        <div className="bg-white p-6 sm:p-7 rounded-3xl border border-gray-100 shadow-sm space-y-5 lg:col-span-5">
-          <div className="border-b border-gray-100 pb-3">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-gray-800 flex items-center gap-2">
-              <PlusCircle className="w-4 h-4 text-red-600" /> Form Input Kendala
-            </h2>
-          </div>
-
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                Pilih Project Penempatan Anda
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wide">
+                Lokasi / Area Kendala <span className="text-rose-500">*</span>
               </label>
-              <select
-                value={selectedProject}
-                onChange={handleProjectChange}
-                required
-                className="w-full bg-gray-50/70 border border-gray-200 rounded-2xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-600 transition cursor-pointer font-bold"
-              >
-                {projects.map((proj) => (
-                  <option key={proj.id} value={proj.id}>
-                    {proj.nama} {proj.lokasi ? `(${proj.lokasi})` : ""}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <input
+                  type="text"
+                  required
+                  value={lokasi}
+                  onChange={(e) => setLokasi(e.target.value)}
+                  placeholder="Contoh: Area Inlet Lantai 2, Panel Utama, dll"
+                  className="w-full rounded-2xl border border-slate-200 bg-slate-50/50 pl-10 pr-4 py-3 text-xs text-slate-900 font-medium placeholder:text-slate-400 focus:bg-white focus:border-[#800020] focus:ring-4 focus:ring-[#800020]/10 outline-none transition"
+                />
+                <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+              </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                Lokasi / Titik Kendala
-              </label>
-              <input
-                type="text"
-                value={lokasi}
-                onChange={(e) => setLokasi(e.target.value)}
-                required
-                placeholder="Contoh: Lantai 2, Ruang Panel Utama"
-                className="w-full bg-gray-50/70 border border-gray-200 rounded-2xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-600 transition"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                Deskripsi Kendala
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wide">
+                Detail Catatan Kendala <span className="text-rose-500">*</span>
               </label>
               <textarea
                 rows={4}
+                required
                 value={catatanKendala}
                 onChange={(e) => setCatatanKendala(e.target.value)}
-                required
-                placeholder="Jelaskan detail kendala yang dialami di lapangan..."
-                className="w-full bg-gray-50/70 border border-gray-200 rounded-2xl p-4 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-600 transition resize-none"
+                placeholder="Jelaskan kendala secara mendetail (misal: kabel terbakar, kurang baut 8mm, panel mati total)..."
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50/50 p-3.5 text-xs text-slate-900 font-medium placeholder:text-slate-400 focus:bg-white focus:border-[#800020] focus:ring-4 focus:ring-[#800020]/10 outline-none transition resize-none"
               />
+            </div>
+
+            <div className="p-3 rounded-2xl bg-rose-50/60 border border-rose-100 flex items-start gap-2.5">
+              <Info className="h-4 w-4 text-[#800020] shrink-0 mt-0.5" />
+              <p className="text-[10px] text-slate-600 font-medium leading-relaxed">
+                Pelapor resmi:{" "}
+                <span className="font-bold text-slate-900">{teknisi.nama}</span>
+                . Laporan Anda hanya dapat diakses oleh Anda dan Tim Admin
+                ANSELLAPOR.
+              </p>
             </div>
 
             <button
               type="submit"
-              disabled={isLoading || projects.length === 0}
-              className="w-full bg-gradient-to-r from-red-900 to-rose-900 hover:from-red-800 hover:to-rose-800 text-white font-bold py-3.5 rounded-2xl text-xs transition shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 mt-2"
+              disabled={isPending || !lokasi.trim() || !catatanKendala.trim()}
+              className="w-full inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#800020] to-[#500010] hover:opacity-95 text-white text-xs font-bold py-3.5 px-6 rounded-2xl transition-all shadow-lg shadow-rose-950/20 active:scale-[0.99] disabled:opacity-50 cursor-pointer"
             >
-              <Send className="w-4 h-4" />
-              {isLoading ? "Mengirim Kendala..." : "Kirim Pengajuan Kendala"}
+              {isPending ? (
+                <span className="flex items-center gap-2">
+                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  Mengirimkan Laporan...
+                </span>
+              ) : (
+                <>
+                  <Send className="h-4 w-4" />
+                  <span>Kirim Laporan Kendala</span>
+                </>
+              )}
             </button>
           </form>
         </div>
 
-        {/* Riwayat Kendala */}
-        <div className="bg-white p-6 sm:p-7 rounded-3xl border border-gray-100 shadow-sm space-y-5 lg:col-span-7">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-gray-100 pb-3">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-gray-800">
-              Riwayat Kendala Project Ini
-            </h2>
-
-            <div className="relative w-full sm:w-60">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari kendala / lokasi..."
-                className="w-full bg-gray-50/70 text-xs text-gray-800 px-4 py-2.5 pl-9 rounded-2xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-600 transition"
-              />
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
-            </div>
-          </div>
-
-          <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1">
-            {filteredData.length === 0 ? (
-              <div className="p-10 text-center border-2 border-dashed border-gray-200 rounded-3xl space-y-3 bg-gray-50/50">
-                <div className="w-10 h-10 bg-red-50 text-red-600 rounded-2xl flex items-center justify-center mx-auto shadow-inner">
-                  <AlertTriangle className="w-5 h-5" />
-                </div>
-                <p className="text-xs font-extrabold text-gray-800">
-                  Belum ada kendala yang dilaporkan pada project ini
-                </p>
-                <p className="text-[11px] text-gray-400 max-w-xs mx-auto">
-                  Silakan gunakan form di samping jika ingin melaporkan hambatan
-                  atau kendala baru pada project ini.
+        {/* RIWAYAT KENDALA (7 COLUMNS) */}
+        <div className="lg:col-span-7 bg-white rounded-3xl p-6 shadow-xl border border-slate-100 space-y-5">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-100 text-slate-700">
+                <FileText className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Riwayat Kendala Lapangan
+                </h2>
+                <p className="text-[11px] text-slate-500 font-medium">
+                  Menampilkan {daftarKendala.length} laporan kendala terdaftar
                 </p>
               </div>
-            ) : (
-              filteredData.map((item) => (
-                <div
-                  key={item.id}
-                  className="bg-gray-50/70 p-4 rounded-2xl border border-gray-100 hover:border-gray-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-all duration-200 hover:shadow-sm"
-                >
-                  <div className="space-y-1.5 overflow-hidden w-full sm:w-auto">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[10px] font-extrabold text-amber-800 bg-amber-100/80 border border-amber-200/60 px-2.5 py-0.5 rounded-lg">
+            </div>
+
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1 text-[10px] font-bold text-[#800020] border border-rose-100">
+              <Sparkles className="h-3 w-3" />
+              Sistem Terfilter
+            </span>
+          </div>
+
+          {/* LIST LAPORAN KENDALA */}
+          {daftarKendala.length === 0 ? (
+            <div className="py-12 text-center space-y-3">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                <CheckCircle2 className="h-6 w-6 text-emerald-500" />
+              </div>
+              <h3 className="text-xs font-bold text-slate-800">
+                Tidak Ada Kendala Lapangan
+              </h3>
+              <p className="text-[11px] text-slate-400 max-w-xs mx-auto">
+                Belum ada catatan kendala yang dilaporkan untuk project ini.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3 max-h-[580px] overflow-y-auto pr-1">
+              {daftarKendala.map((item) => {
+                const isHarian = item.sumber === "LAPORAN_HARIAN";
+                return (
+                  <div
+                    key={item.id}
+                    className="group relative rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 hover:bg-white hover:border-rose-200 hover:shadow-md transition-all space-y-3"
+                  >
+                    {/* CARD HEADER */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[9px] font-extrabold uppercase ${
+                              isHarian
+                                ? "bg-amber-100 text-amber-800 border border-amber-200"
+                                : "bg-rose-100 text-rose-900 border border-rose-200"
+                            }`}
+                          >
+                            {isHarian
+                              ? "Dari Laporan Harian"
+                              : "Kendala Khusus"}
+                          </span>
+                          <span className="text-[10px] font-bold text-slate-400">
+                            • {item.tanggal}
+                          </span>
+                        </div>
+                        <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5 pt-1">
+                          <MapPin className="h-3.5 w-3.5 text-[#800020] shrink-0" />
+                          {item.lokasi}
+                        </h4>
+                      </div>
+
+                      {/* STATUS BADGE */}
+                      <span
+                        className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-black uppercase ${
+                          item.status === "SELESAI"
+                            ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                            : item.status === "PROSES"
+                              ? "bg-blue-100 text-blue-800 border border-blue-200"
+                              : "bg-rose-100 text-rose-800 border border-rose-200"
+                        }`}
+                      >
+                        {item.status === "SELESAI" ? (
+                          <CheckCircle2 className="h-3 w-3" />
+                        ) : (
+                          <Clock className="h-3 w-3" />
+                        )}
                         {item.status}
                       </span>
-                      <span className="text-[11px] text-gray-400 flex items-center gap-1 font-medium">
-                        <Calendar className="w-3 h-3 text-gray-400" />{" "}
-                        {item.tanggal}
-                      </span>
                     </div>
 
-                    <div className="flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-gray-900">
-                      <MapPin className="w-4 h-4 text-red-600 shrink-0" />
-                      <span className="truncate">{item.lokasi}</span>
+                    {/* CATATAN KENDALA */}
+                    <div className="rounded-xl bg-white p-3 border border-slate-200/60 text-xs text-slate-700 font-medium leading-relaxed">
+                      "{item.deskripsiKendala}"
                     </div>
 
-                    <div className="text-[11px] text-gray-500 font-medium">
-                      Pelapor:{" "}
-                      <span className="text-gray-800 font-bold">
-                        {item.namaPelapor || teknisi.nama}
-                      </span>
-                    </div>
+                    {/* FOOTER METADATA */}
+                    <div className="flex items-center justify-between text-[10px] text-slate-500 font-medium pt-1 border-t border-slate-200/50">
+                      <div className="flex items-center gap-1 text-slate-600">
+                        <UserCheck className="h-3.5 w-3.5 text-slate-400" />
+                        <span>
+                          Pelapor:{" "}
+                          <strong className="text-slate-800">
+                            {item.namaPelapor}
+                          </strong>
+                        </span>
+                      </div>
 
-                    <p className="text-xs text-gray-500 line-clamp-1 font-medium">
-                      {item.deskripsiKendala}
-                    </p>
+                      {item.catatanAdmin && (
+                        <div className="text-rose-900 font-semibold italic bg-rose-50 px-2 py-0.5 rounded-md border border-rose-100">
+                          Respon Admin: {item.catatanAdmin}
+                        </div>
+                      )}
+                    </div>
                   </div>
-
-                  <button
-                    onClick={() => setSelectedKendala(item)}
-                    className="px-3.5 py-2 bg-white border border-gray-200 hover:bg-red-900 hover:text-white hover:border-red-900 text-gray-700 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-1.5 shrink-0 shadow-sm cursor-pointer w-full sm:w-auto justify-center"
-                  >
-                    <Eye className="w-3.5 h-3.5" /> Detail
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Modal Detail */}
-      {selectedKendala && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-gray-100 w-full max-w-lg rounded-3xl p-6 sm:p-7 space-y-5 shadow-2xl relative">
-            <div className="flex justify-between items-center border-b border-gray-100 pb-3">
-              <div className="flex items-center gap-2">
-                <span className="p-2 bg-red-50 text-red-700 rounded-xl border border-red-100">
-                  <AlertTriangle className="w-4 h-4" />
-                </span>
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-gray-900">
-                  Detail Kendala
-                </h3>
-              </div>
-              <button
-                onClick={() => setSelectedKendala(null)}
-                className="p-2 text-gray-400 hover:text-gray-700 rounded-xl bg-gray-50 hover:bg-gray-100 transition cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+      {/* ========================================================================= */}
+      {/* MODAL POP-UP SUKSES INTERAKTIF DENGAN MASKOT AYAM ANSELLAPOR             */}
+      {/* ========================================================================= */}
+      {showSuccessModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fadeIn">
+          <div className="relative w-full max-w-sm rounded-3xl bg-white p-6 sm:p-7 text-center shadow-2xl border border-rose-100 space-y-5 animate-scaleUp">
+            {/* TOMBOL CLOSE */}
+            <button
+              onClick={() => setShowSuccessModal(false)}
+              className="absolute right-4 top-4 rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
+            >
+              <X className="h-4 w-4" />
+            </button>
 
-            <div className="space-y-3.5 text-xs">
-              <div className="grid grid-cols-2 gap-3 bg-gray-50/70 p-3.5 rounded-2xl border border-gray-100">
-                <div>
-                  <span className="text-gray-400 font-medium block mb-1">
-                    Tanggal Laporan
-                  </span>
-                  <strong className="text-gray-900 font-extrabold">
-                    {selectedKendala.tanggal}
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-gray-400 font-medium block mb-1">
-                    Status
-                  </span>
-                  <span className="text-amber-800 font-bold bg-amber-100 border border-amber-200 px-2.5 py-0.5 rounded-lg inline-block shadow-sm">
-                    {selectedKendala.status}
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <span className="text-gray-500 font-bold block mb-1">
-                  Pelapor
-                </span>
-                <div className="bg-gray-50/70 p-3 rounded-2xl border border-gray-100 text-gray-900 font-extrabold">
-                  {selectedKendala.namaPelapor || teknisi.nama}
-                </div>
-              </div>
-
-              <div>
-                <span className="text-gray-500 font-bold block mb-1">
-                  Lokasi / Titik Kendala
-                </span>
-                <div className="bg-gray-50/70 p-3 rounded-2xl border border-gray-100 text-gray-900 font-extrabold">
-                  {selectedKendala.lokasi}
-                </div>
-              </div>
-
-              <div>
-                <span className="text-gray-500 font-bold block mb-1">
-                  Deskripsi Kendala
-                </span>
-                <div className="bg-gray-50/70 p-3.5 rounded-2xl border border-gray-100 text-gray-900 whitespace-pre-wrap leading-relaxed font-medium">
-                  {selectedKendala.deskripsiKendala}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5 text-emerald-800 font-extrabold">
-                  <MessageSquare className="w-4 h-4 text-emerald-600" />
-                  <span>Respon / Tanggapan Admin</span>
-                </div>
-                <div className="bg-emerald-50/60 border border-emerald-100/80 p-3.5 rounded-2xl text-emerald-950 leading-relaxed font-medium">
-                  {selectedKendala.catatanAdmin ? (
-                    selectedKendala.catatanAdmin
-                  ) : (
-                    <span className="text-gray-400 italic">
-                      Belum ada tanggapan atau respons dari admin.
-                    </span>
-                  )}
-                </div>
+            {/* MASKOT AYAM ANSELLAPOR DENGAN ANIMASI INTERAKTIF */}
+            <div className="relative mx-auto flex h-28 w-28 items-center justify-center">
+              <div className="absolute inset-0 rounded-full bg-rose-100/60 animate-ping opacity-75" />
+              <div className="relative flex h-24 w-24 items-center justify-center rounded-3xl bg-gradient-to-br from-[#800020] to-[#500010] p-3 shadow-xl shadow-rose-900/30">
+                {/* SVG Mascot Ayam Teknisi ANSELLAPOR */}
+                <svg
+                  viewBox="0 0 200 200"
+                  className="h-full w-full drop-shadow-md animate-bounce"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  {/* Jengger Merah */}
+                  <path
+                    d="M100 25C92 25 88 15 80 20C72 25 75 35 75 35C75 35 65 35 65 45C65 55 78 55 78 55H122C122 55 135 55 135 45C135 35 125 35 125 35C125 35 128 25 120 20C112 15 108 25 100 25Z"
+                    fill="#E11D48"
+                  />
+                  {/* Kepala & Badan Ayam (Kuning) */}
+                  <circle cx="100" cy="90" r="45" fill="#FACC15" />
+                  <path
+                    d="M60 115C60 115 45 155 100 155C155 155 140 115 140 115H60Z"
+                    fill="#EAB308"
+                  />
+                  {/* Helm Safety Merah Maroon */}
+                  <path
+                    d="M58 80C58 55 77 40 100 40C123 40 142 55 142 80H58Z"
+                    fill="#800020"
+                  />
+                  <rect
+                    x="52"
+                    y="76"
+                    width="96"
+                    height="8"
+                    rx="4"
+                    fill="#A50032"
+                  />
+                  {/* Mata & Paruh */}
+                  <circle cx="85" cy="85" r="5" fill="#1E293B" />
+                  <circle cx="115" cy="85" r="5" fill="#1E293B" />
+                  <circle cx="87" cy="83" r="2" fill="white" />
+                  <circle cx="117" cy="83" r="2" fill="white" />
+                  <polygon points="100,90 90,102 110,102" fill="#F97316" />
+                  {/* Kunci Pas / Alat Teknisi */}
+                  <path
+                    d="M135 120L155 140M150 120L130 140"
+                    stroke="#1E293B"
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                  />
+                </svg>
               </div>
             </div>
 
-            <div className="pt-1">
-              <button
-                onClick={() => setSelectedKendala(null)}
-                className="w-full py-3 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-2xl text-xs font-bold transition cursor-pointer shadow-sm"
-              >
-                Tutup
-              </button>
+            {/* TEXT PESAN KONFIRMASI */}
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[10px] font-bold text-emerald-700 border border-emerald-200">
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                Laporan Berhasil Terkirim
+              </div>
+              <h3 className="text-base font-black text-slate-900 leading-snug">
+                Laporan Anda Telah Kami Terima
+              </h3>
+              <p className="text-xs text-slate-600 font-medium leading-relaxed">
+                Tim Admin & Supervisor akan segera meninjau kendala ini dan
+                memproses tindakan penanganan di lapangan.
+              </p>
             </div>
+
+            {/* TOMBOL AKSI */}
+            <button
+              onClick={() => setShowSuccessModal(false)}
+              className="w-full bg-[#800020] hover:bg-[#600018] text-white text-xs font-bold py-3 px-5 rounded-2xl shadow-lg transition active:scale-95 cursor-pointer"
+            >
+              Oke, Mengerti
+            </button>
           </div>
         </div>
       )}
