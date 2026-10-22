@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import {
   AlertTriangle,
   Building2,
@@ -358,90 +359,45 @@ export default function KendalaListClient({
       </div>
 
       {/* ========================================================================= */}
-      {/* MODAL POP-UP SUKSES INTERAKTIF DENGAN MASKOT AYAM ANSELLAPOR             */}
+      {/* MODAL POP-UP SUKSES DENGAN MASKOT AYAM ADMIN 3D (/ayam-admin.png)         */}
       {/* ========================================================================= */}
       {showSuccessModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fadeIn">
-          <div className="relative w-full max-w-sm rounded-3xl bg-white p-6 sm:p-7 text-center shadow-2xl border border-rose-100 space-y-5 animate-scaleUp">
+          <div className="relative w-full max-w-sm rounded-[32px] bg-white p-6 sm:p-8 text-center shadow-2xl border border-rose-100 space-y-6 animate-scaleUp">
             {/* TOMBOL CLOSE */}
             <button
               onClick={() => setShowSuccessModal(false)}
-              className="absolute right-4 top-4 rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
+              className="absolute right-5 top-5 rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
 
-            {/* MASKOT AYAM ANSELLAPOR DENGAN ANIMASI INTERAKTIF */}
-            <div className="relative mx-auto flex h-28 w-28 items-center justify-center">
-              <div className="absolute inset-0 rounded-full bg-rose-100/60 animate-ping opacity-75" />
-              <div className="relative flex h-24 w-24 items-center justify-center rounded-3xl bg-gradient-to-br from-[#800020] to-[#500010] p-3 shadow-xl shadow-rose-900/30">
-                {/* SVG Mascot Ayam Teknisi ANSELLAPOR */}
-                <svg
-                  viewBox="0 0 200 200"
-                  className="h-full w-full drop-shadow-md animate-bounce"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  {/* Jengger Merah */}
-                  <path
-                    d="M100 25C92 25 88 15 80 20C72 25 75 35 75 35C75 35 65 35 65 45C65 55 78 55 78 55H122C122 55 135 55 135 45C135 35 125 35 125 35C125 35 128 25 120 20C112 15 108 25 100 25Z"
-                    fill="#E11D48"
-                  />
-                  {/* Kepala & Badan Ayam (Kuning) */}
-                  <circle cx="100" cy="90" r="45" fill="#FACC15" />
-                  <path
-                    d="M60 115C60 115 45 155 100 155C155 155 140 115 140 115H60Z"
-                    fill="#EAB308"
-                  />
-                  {/* Helm Safety Merah Maroon */}
-                  <path
-                    d="M58 80C58 55 77 40 100 40C123 40 142 55 142 80H58Z"
-                    fill="#800020"
-                  />
-                  <rect
-                    x="52"
-                    y="76"
-                    width="96"
-                    height="8"
-                    rx="4"
-                    fill="#A50032"
-                  />
-                  {/* Mata & Paruh */}
-                  <circle cx="85" cy="85" r="5" fill="#1E293B" />
-                  <circle cx="115" cy="85" r="5" fill="#1E293B" />
-                  <circle cx="87" cy="83" r="2" fill="white" />
-                  <circle cx="117" cy="83" r="2" fill="white" />
-                  <polygon points="100,90 90,102 110,102" fill="#F97316" />
-                  {/* Kunci Pas / Alat Teknisi */}
-                  <path
-                    d="M135 120L155 140M150 120L130 140"
-                    stroke="#1E293B"
-                    strokeWidth="6"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </div>
+            {/* MASKOT AYAM ADMIN 3D */}
+            <div className="relative mx-auto h-28 w-28 drop-shadow-md transition-transform hover:scale-105 duration-300">
+              <Image
+                src="/ayam-admin.png"
+                alt="Mascot Ayam Ansellapor"
+                fill
+                className="object-contain"
+                priority
+              />
             </div>
 
             {/* TEXT PESAN KONFIRMASI */}
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[10px] font-bold text-emerald-700 border border-emerald-200">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                Laporan Berhasil Terkirim
-              </div>
-              <h3 className="text-base font-black text-slate-900 leading-snug">
-                Laporan Anda Telah Kami Terima
+            <div className="space-y-3">
+              <h3 className="text-xl font-black tracking-tight text-slate-900 leading-snug">
+                Laporan Anda Telah Kami Terima, Dan akan segera diproses
               </h3>
-              <p className="text-xs text-slate-600 font-medium leading-relaxed">
+              <p className="text-xs text-slate-600 font-medium leading-relaxed px-2">
                 Tim Admin & Supervisor akan segera meninjau kendala ini dan
                 memproses tindakan penanganan di lapangan.
               </p>
             </div>
 
-            {/* TOMBOL AKSI */}
+            {/* TOMBOL AKSI UTAMA MAROON */}
             <button
               onClick={() => setShowSuccessModal(false)}
-              className="w-full bg-[#800020] hover:bg-[#600018] text-white text-xs font-bold py-3 px-5 rounded-2xl shadow-lg transition active:scale-95 cursor-pointer"
+              className="w-full bg-[#800020] hover:bg-[#600018] text-white text-xs font-bold py-3.5 px-6 rounded-2xl shadow-lg shadow-rose-950/20 active:scale-[0.98] transition-all cursor-pointer tracking-wide uppercase"
             >
               Oke, Mengerti
             </button>

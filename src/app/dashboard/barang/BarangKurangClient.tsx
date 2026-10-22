@@ -16,6 +16,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import SuccessModal from "@/components/SuccessModal";
 
 interface BarangItem {
   id: string;
@@ -54,6 +55,9 @@ export default function BarangKurangClient({
   const [isLoading, setIsLoading] = useState(false);
   const [selectedBarang, setSelectedBarang] = useState<BarangItem | null>(null);
 
+  // Modal Pop-Up Success State
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+
   const safeListBarang = Array.isArray(listBarang) ? listBarang : [];
   const filteredData = safeListBarang.filter((item) => {
     const q = searchQuery.toLowerCase();
@@ -76,13 +80,15 @@ export default function BarangKurangClient({
       if (result && typeof result === "object" && result.success === false) {
         alert(result.error || "Gagal mengirim pengajuan barang.");
       } else {
-        // Jika sukses atau tidak mengembalikan error eksplisit, reset form & refresh
+        // Jika sukses, reset form & tampilkan pop-up sukses dengan maskot ayam admin
         formElement.reset();
+        setShowSuccessModal(true);
         router.refresh();
       }
     } catch (error) {
-      // Jika error tertangkap karena redirect sukses di Next.js server action, abaikan atau refresh
+      // Jika error tertangkap karena redirect sukses di Next.js server action
       formElement.reset();
+      setShowSuccessModal(true);
       router.refresh();
     } finally {
       setIsLoading(false);
@@ -91,9 +97,8 @@ export default function BarangKurangClient({
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-16 px-4 sm:px-6">
-      {/* 1. MODERN MAROON MOTIF BANNER HEADER (SELARAS DENGAN HALAMAN LAIN) */}
+      {/* ================= MODERN MAROON MOTIF BANNER HEADER ================= */}
       <div className="group relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#800020] via-[#6e001b] to-[#4a0013] p-6 sm:p-8 text-white shadow-[0_20px_50px_rgba(128,0,32,0.25)] border border-rose-500/20 transition-all duration-500 hover:shadow-[0_25px_60px_rgba(128,0,32,0.35)] hover:border-rose-400/40">
-        {/* Motif Background Geometric / Pattern Subtle */}
         <div
           className="absolute inset-0 opacity-15 pointer-events-none mix-blend-overlay"
           style={{
@@ -102,12 +107,10 @@ export default function BarangKurangClient({
           }}
         />
 
-        {/* Dynamic Glow Orbs (Aksen Cahaya Latar) */}
         <div className="absolute -right-12 -top-12 w-64 h-64 bg-rose-500/20 rounded-full blur-3xl pointer-events-none group-hover:bg-rose-500/30 transition-all duration-700" />
         <div className="absolute left-1/3 -bottom-16 w-48 h-48 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
         <div className="absolute -left-10 -top-10 w-40 h-40 bg-white/10 rounded-full blur-xl pointer-events-none" />
 
-        {/* Pola Linier Diagonal Transparan */}
         <div className="absolute inset-0 bg-[linear-gradient(115deg,transparent_40%,rgba(255,255,255,0.05)_45%,rgba(255,255,255,0.1)_50%,transparent_55%)] pointer-events-none group-hover:translate-x-full transition-transform duration-1000 ease-out" />
 
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
@@ -445,6 +448,17 @@ export default function BarangKurangClient({
           </div>
         </div>
       )}
+
+      {/* ========================================================================= */}
+      {/* MODAL POP-UP SUKSES DENGAN MASKOT AYAM ADMIN 3D (/ayam-admin.png)         */}
+      {/* ========================================================================= */}
+      <SuccessModal
+        isOpen={showSuccessModal}
+        onClose={() => setShowSuccessModal(false)}
+        title="Laporan Anda Telah Kami Terima, Dan akan segera diproses"
+        message="Permintaan kekurangan material/barang Anda telah kami terima dan akan segera diproses oleh tim logistik dan admin."
+        buttonText="Oke, Mengerti"
+      />
     </div>
   );
 }
