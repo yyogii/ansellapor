@@ -45,10 +45,6 @@ async function createProjectAction(formData: FormData) {
     );
   }
 
-  // Jika Anda ingin qty disimpan sebagai string (misal: "1R 3T"), ubah tipe data di Prisma atau gunakan langsung qtyStr.
-  // Jika kolom database bertipe angka/Int, Anda bisa menyesuaikan atau tetap menyimpannya sebagai string.
-  // Di bawah ini diasumsikan disimpan sebagai string atau di-parse jika kolom berupa string.
-  // Jika kolom database Anda berupa angka (Int), silakan sesuaikan skema Prisma atau mapping-nya.
   const qty = qtyStr;
 
   // Hitung selisih hari global project
@@ -65,7 +61,7 @@ async function createProjectAction(formData: FormData) {
       lokasiDetail,
       tipe,
       keterangan,
-      qty, // Pastikan field qty di schema Prisma bertipe String, atau ubah jika berupa Int
+      qty,
       quotationNumber,
       targetHari: targetHariGlobal,
       status: "Aktif",
@@ -77,7 +73,6 @@ async function createProjectAction(formData: FormData) {
 
   if (selectedKategoriList.length > 0) {
     for (const item of selectedKategoriList) {
-      // Ambil input spesifik per kategori berdasarkan ID item (misal: ELECTRICAL, KIPAS, dll)
       const targetHariPekerjaanStr = formData.get(
         `target_hari_${item}`,
       ) as string;
@@ -86,36 +81,46 @@ async function createProjectAction(formData: FormData) {
       ) as string;
 
       const targetHariPekerjaan = parseInt(targetHariPekerjaanStr, 10) || 1;
+      const tanggalMulai = tanggalMulaiPekerjaan
+        ? new Date(tanggalMulaiPekerjaan)
+        : null;
 
-      let kategori: KategoriPekerjaan;
-      let subKategori: string | null = null;
+      let globalTasks: any[] = [];
 
-      if (item.startsWith("VENTILASI_")) {
-        subKategori = item.replace("VENTILASI_", "");
-        kategori = "VENTILASI" as KategoriPekerjaan;
-      } else {
-        kategori = item as KategoriPekerjaan;
+      // PERBAIKAN LOGIKA QUERY PENCARIAN TUGAS GLOBAL
+      if (item === "CAGES") {
+        globalTasks = await db.masterPekerjaanGlobal.findMany({
+          where: { kategori: "CAGES" },
+        });
+      } else if (item === "ELECTRICAL") {
+        globalTasks = await db.masterPekerjaanGlobal.findMany({
+          where: { kategori: "ELECTRICAL" },
+        });
+      } else if (item.startsWith("VENTILASI_")) {
+        const subKatKey = item.replace("VENTILASI_", "");
+        let dbSubKat = "";
+        if (subKatKey === "KIPAS") dbSubKat = "Kipas";
+        else if (subKatKey === "COOLINGPAD") dbSubKat = "Cooling Pad";
+        else if (subKatKey === "CURTAIN") dbSubKat = "Curtain";
+        else if (subKatKey === "DEFLECTOR") dbSubKat = "Deflector";
+
+        globalTasks = await db.masterPekerjaanGlobal.findMany({
+          where: {
+            kategori: "VENTILASI",
+            subKategori: { contains: dbSubKat, mode: "insensitive" },
+          },
+        });
       }
 
-      // Ambil daftar tugas global berdasarkan kategori & sub-kategori
-      const globalTasks = await db.masterPekerjaanGlobal.findMany({
-        where: {
-          kategori,
-          subKategori,
-        },
-      });
-
-      // Simpan tugas ke MasterPekerjaanProject dengan menyertakan durasi & tanggal mulai per modul/kategori
+      // Simpan tugas ke MasterPekerjaanProject
       if (globalTasks.length > 0) {
         const projectTasksData = globalTasks.map((task) => ({
           projectId: newProject.id,
           kategori: task.kategori,
           subKategori: task.subKategori,
           namaTugas: task.namaTugas,
-          targetHari: targetHariPekerjaan, // Disimpan untuk deadline dashboard teknisi
-          tanggalMulai: tanggalMulaiPekerjaan
-            ? new Date(tanggalMulaiPekerjaan)
-            : null,
+          targetHari: targetHariPekerjaan,
+          tanggalMulai: tanggalMulai,
         }));
 
         await db.masterPekerjaanProject.createMany({
@@ -188,7 +193,6 @@ export default async function TambahProjectPage() {
     "Optibreaker",
   ];
 
-  // Daftar opsi kuantitas baru berupa dropdown
   const kuantitasOptions = [
     "1R 3T",
     "1R 5T",
@@ -448,7 +452,6 @@ export default async function TambahProjectPage() {
                     key={item.id}
                     className="border border-gray-200/80 p-4 rounded-2xl bg-white hover:border-rose-300 transition-all space-y-3 shadow-2xs"
                   >
-                    {/* Header Checkbox */}
                     <div className="flex items-start justify-between">
                       <div className="flex items-center gap-3">
                         <div className="p-2 bg-rose-50 text-[#800020] rounded-xl border border-rose-100/60">
@@ -471,7 +474,6 @@ export default async function TambahProjectPage() {
                       />
                     </div>
 
-                    {/* Input Target Hari & Tanggal Mulai Spesifik */}
                     <div className="grid grid-cols-2 gap-2 pt-2 border-t border-gray-100">
                       <div>
                         <label className="block text-[10px] font-bold text-gray-600 mb-1">
@@ -640,7 +642,6 @@ export default async function TambahProjectPage() {
 
         {/* KOLOM KANAN (PANEL INFORMASI & PREVIEW) */}
         <div className="space-y-6 lg:sticky lg:top-8">
-          {/* Card Info */}
           <div className="bg-white p-6 rounded-3xl border border-gray-200/80 shadow-xs space-y-3">
             <div className="flex items-center gap-2.5 text-[#800020]">
               <div className="p-2 bg-rose-50 rounded-xl border border-rose-100/60">
@@ -657,7 +658,6 @@ export default async function TambahProjectPage() {
             </p>
           </div>
 
-          {/* Card Preview Project */}
           <div className="bg-white p-6 rounded-3xl border border-gray-200/80 shadow-xs space-y-4">
             <div className="flex items-center gap-2.5 text-[#800020]">
               <div className="p-2 bg-rose-50 rounded-xl border border-rose-100/60">
@@ -667,7 +667,6 @@ export default async function TambahProjectPage() {
                 Preview Project
               </h3>
             </div>
-
             <div className="border border-dashed border-gray-200 rounded-2xl p-6 text-center space-y-3 bg-gray-50/50">
               <div className="w-12 h-12 bg-white rounded-2xl shadow-2xs border border-gray-200 flex items-center justify-center mx-auto text-gray-400">
                 <Building2 className="h-6 w-6 text-gray-400" />
@@ -679,7 +678,6 @@ export default async function TambahProjectPage() {
             </div>
           </div>
 
-          {/* Tombol Aksi Desktop */}
           <div className="hidden lg:flex items-center justify-end gap-3 pt-2">
             <Link
               href="/admin/project"

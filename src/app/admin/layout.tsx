@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import AdminSidebar from "./AdminSidebar";
-import { logoutAction } from "@/app/actions/auth"; // <-- Impor logoutAction yang asli dari file auth actions
+import { logoutAction } from "@/app/actions/auth";
 
 export default function AdminLayout({
   children,
@@ -11,7 +11,6 @@ export default function AdminLayout({
 }) {
   const [isCollapsed, setIsCollapsed] = useState(false);
 
-  // Dummy session data (bisa diganti dengan data session asli Anda)
   const sessionData = {
     username: "Administrator",
     email: "admin@ansellapor.com",
@@ -22,21 +21,21 @@ export default function AdminLayout({
       {/* ================= SIDEBAR COMPONENT ================= */}
       <AdminSidebar
         sessionData={sessionData}
-        logoutAction={logoutAction} // <-- Masukkan server action logout yang asli di sini
+        logoutAction={logoutAction}
         isCollapsed={isCollapsed}
         setIsCollapsed={setIsCollapsed}
       />
 
       {/* ================= MAIN CONTENT WRAPPER ================= */}
       <div
-        className={`flex-1 flex flex-col min-h-screen transition-all duration-300 ${
-          isCollapsed ? "ml-20" : "ml-68"
+        className={`flex-1 flex flex-col min-h-screen transition-all duration-300 ml-0 ${
+          isCollapsed ? "lg:ml-20" : "lg:ml-[280px]"
         }`}
       >
         {/* Top Navbar Header */}
-        <header className="h-20 bg-white/80 backdrop-blur-md border-b border-gray-200/80 flex items-center justify-between px-8 sticky top-0 z-20 shadow-2xs">
+        <header className="h-20 bg-white/80 backdrop-blur-md border-b border-gray-200/80 flex items-center justify-between px-4 sm:px-8 sticky top-0 z-20 shadow-2xs">
           <div className="flex items-center gap-2">
-            <span className="font-extrabold text-gray-900 text-base tracking-tight">
+            <span className="font-extrabold text-gray-900 text-sm sm:text-base tracking-tight">
               {!isCollapsed ? "Panel Administrator" : "Admin"}
             </span>
           </div>
@@ -49,7 +48,9 @@ export default function AdminLayout({
         </header>
 
         {/* Page Content View */}
-        <main className="flex-1 p-8 max-w-7xl w-full mx-auto">{children}</main>
+        <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
+          {children}
+        </main>
       </div>
     </div>
   );

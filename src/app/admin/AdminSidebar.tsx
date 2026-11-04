@@ -14,8 +14,10 @@ import {
   ChevronDown,
   ChevronRight,
   Menu,
+  X,
   Settings,
   CheckSquare,
+  Megaphone,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -32,6 +34,8 @@ export default function AdminSidebar({
 }) {
   const [openTeknisiMenu, setOpenTeknisiMenu] = useState(false);
   const [openProjectMenu, setOpenProjectMenu] = useState(false);
+  const [openAnsellInfoMenu, setOpenAnsellInfoMenu] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false); // State khusus drawer mobile agar rapi
 
   const pathname = usePathname();
 
@@ -47,139 +51,182 @@ export default function AdminSidebar({
     pathname?.startsWith("/admin/project") ||
     pathname?.startsWith("/admin/laporan");
 
+  const isAnsellInfoActive = pathname?.startsWith("/admin/ansell-info");
+
   const isBarangActive = pathname?.startsWith("/admin/barang");
 
   const isSettingActive = pathname?.startsWith("/admin/pengaturan");
 
   /* =========================================================
-     TOGGLE SIDEBAR
+     TOGGLE SIDEBAR (DESKTOP COLLAPSE)
   ========================================================= */
 
   const handleCollapse = () => {
     if (!isCollapsed) {
       setOpenTeknisiMenu(false);
       setOpenProjectMenu(false);
+      setOpenAnsellInfoMenu(false);
     }
-
     setIsCollapsed(!isCollapsed);
   };
 
   /* =========================================================
-     MENU ITEM CLASS
+     MENU ITEM CLASS (STYLING SELARAS TEKNISI)
   ========================================================= */
 
   const normalMenu =
-    "group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[12px] font-semibold transition-all duration-200";
+    "group relative flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-xs font-bold transition-all duration-200";
 
   const activeMenu =
-    "bg-[#68001F] text-white shadow-[0_8px_20px_rgba(104,0,31,0.22)]";
+    "bg-gradient-to-r from-[#800020] to-[#500010] text-white shadow-md shadow-rose-950/20";
 
-  const inactiveMenu = "text-slate-400 hover:bg-white/[0.045] hover:text-white";
+  const inactiveMenu = "text-rose-100/70 hover:bg-white/10 hover:text-white";
 
   return (
-    <aside
-      className={`
-        fixed inset-y-0 left-0 z-40
-        flex flex-col
-        overflow-hidden
-        border-r border-white/[0.07]
-        bg-[#070B17]
-        text-slate-300
-        shadow-[8px_0_35px_rgba(0,0,0,0.12)]
-        transition-all duration-300 ease-in-out
-        ${isCollapsed ? "w-[76px]" : "w-[270px]"}
-      `}
-    >
-      {/* =====================================================
-          BRAND HEADER
-      ===================================================== */}
-
-      <div
-        className={`
-          flex h-[76px] shrink-0 items-center
-          border-b border-white/[0.06]
-          bg-[#090E1C]
-          transition-all duration-300
-          ${isCollapsed ? "justify-center px-3" : "justify-between px-5"}
-        `}
-      >
-        {/* LOGO */}
-
-        <Link
-          href="/admin"
-          className={`
-            min-w-0 overflow-hidden
-            transition-all duration-300
-            ${isCollapsed ? "w-0 opacity-0" : "w-auto opacity-100"}
-          `}
-        >
-          <div className="whitespace-nowrap text-[17px] font-black tracking-[-0.045em]">
-            <span className="text-white">ANSELL</span>
-            <span className="text-[#B00035]">APOR</span>
+    <>
+      {/* =========================================================
+         MOBILE TOP NAVBAR & TOGGLE BUTTON (Selaras Teknisi View)
+      ========================================================= */}
+      <div className="lg:hidden fixed top-0 left-0 right-0 z-40 flex items-center justify-between bg-gradient-to-r from-[#400010] via-[#800020] to-[#200008] px-4 py-3 text-white border-b border-rose-950/20 shadow-md">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 bg-white/10 rounded-xl border border-white/10 backdrop-blur-md">
+            <FolderPlus className="h-4 w-4 text-rose-200" />
           </div>
-
-          <div className="mt-1 flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#A50032]" />
-
-            <span className="text-[8px] font-bold uppercase tracking-[0.22em] text-slate-500">
-              Administrator
+          <div>
+            <span className="font-extrabold text-sm tracking-tight text-white">
+              ANSELL
+            </span>
+            <span className="font-extrabold text-sm tracking-tight text-rose-300">
+              APOR
+            </span>
+            <span className="block text-[9px] text-rose-200/70 uppercase tracking-widest font-semibold">
+              Admin Panel
             </span>
           </div>
-        </Link>
-
-        {/* COLLAPSE BUTTON */}
-
+        </div>
         <button
           type="button"
-          onClick={handleCollapse}
-          title={isCollapsed ? "Buka Sidebar" : "Tutup Sidebar"}
-          className={`
-            flex h-9 w-9 shrink-0
-            items-center justify-center
-            rounded-xl
-            border border-white/[0.08]
-            bg-white/[0.035]
-            text-slate-400
-            shadow-sm
-            transition-all duration-200
-            hover:border-[#A50032]/40
-            hover:bg-[#800020]/15
-            hover:text-white
-            active:scale-95
-            ${isCollapsed ? "mx-auto" : ""}
-          `}
+          onClick={() => setMobileOpen(!mobileOpen)}
+          className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/10 transition-all active:scale-95 shadow-2xs"
+          title="Buka Menu Navigasi"
         >
-          <Menu className="h-[17px] w-[17px]" />
+          {mobileOpen ? (
+            <X className="h-5 w-5" />
+          ) : (
+            <Menu className="h-5 w-5" />
+          )}
         </button>
       </div>
 
-      {/* =====================================================
-          MAIN NAVIGATION
-      ===================================================== */}
+      {/* =========================================================
+         MOBILE BACKDROP OVERLAY (Agar tidak ngehalangin saat ditutup)
+      ========================================================= */}
+      {mobileOpen && (
+        <div
+          onClick={() => setMobileOpen(false)}
+          className="fixed inset-0 bg-black/60 z-40 lg:hidden backdrop-blur-xs transition-opacity"
+        />
+      )}
 
-      <div className="flex-1 overflow-y-auto overflow-x-hidden scrollbar-thin scrollbar-thumb-slate-800 scrollbar-track-transparent">
-        <nav className="px-3 py-5">
-          {/* SECTION TITLE */}
-
-          <div
+      {/* =========================================================
+         SIDEBAR CONTAINER (Responsive Drawer untuk Mobile & Collapsible untuk Desktop)
+      ========================================================= */}
+      <aside
+        className={`
+          fixed inset-y-0 left-0 z-50
+          flex flex-col overflow-hidden
+          bg-gradient-to-b from-[#400010] via-[#800020] to-[#200008]
+          text-white
+          shadow-2xl border-r border-rose-950/20
+          transition-all duration-300 ease-in-out
+          lg:translate-x-0
+          ${mobileOpen ? "translate-x-0" : "-translate-x-full"}
+          ${isCollapsed ? "lg:w-[80px]" : "lg:w-[280px]"}
+          w-[280px]
+        `}
+      >
+        {/* =====================================================
+            BRAND HEADER (DESKTOP)
+        ===================================================== */}
+        <div
+          className={`
+            hidden lg:flex h-20 shrink-0 items-center
+            border-b border-white/10 px-6
+            transition-all duration-300
+            ${isCollapsed ? "justify-center px-3" : "justify-between"}
+          `}
+        >
+          <Link
+            href="/admin"
             className={`
-              mb-3 px-2
-              transition-all duration-200
-              ${isCollapsed ? "text-center opacity-0" : "opacity-100"}
+              min-w-0 overflow-hidden transition-all duration-300
+              ${isCollapsed ? "w-0 opacity-0 hidden" : "w-auto opacity-100"}
             `}
           >
-            <span className="text-[8px] font-bold uppercase tracking-[0.22em] text-slate-600">
-              Main Menu
-            </span>
+            <div className="text-lg font-extrabold tracking-tight">
+              <span className="text-white">ANSELL</span>
+              <span className="text-rose-300">APOR</span>
+            </div>
+            <div className="mt-0.5 flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
+              <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-rose-200/80">
+                Administrator
+              </span>
+            </div>
+          </Link>
+
+          <button
+            type="button"
+            onClick={handleCollapse}
+            title={isCollapsed ? "Buka Sidebar" : "Tutup Sidebar"}
+            className={`
+              flex h-9 w-9 shrink-0 items-center justify-center
+              rounded-xl border border-white/10 bg-white/10
+              text-rose-100 shadow-2xs transition-all duration-200
+              hover:bg-white/20 hover:text-white active:scale-95
+              ${isCollapsed ? "mx-auto" : ""}
+            `}
+          >
+            <Menu className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* MOBILE HEADER CLOSE BAR */}
+        <div className="lg:hidden flex items-center justify-between p-6 border-b border-white/10 bg-black/10">
+          <div>
+            <h2 className="text-sm font-extrabold text-white">
+              Menu Utama Admin
+            </h2>
+            <p className="text-[11px] text-rose-200/80">
+              Navigasi sistem Ansellapor
+            </p>
           </div>
+          <button
+            onClick={() => setMobileOpen(false)}
+            className="p-2 rounded-xl bg-white/10 text-white hover:bg-white/20 transition-all"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
 
-          <div className="space-y-1.5">
-            {/* =================================================
-                DASHBOARD
-            ================================================= */}
+        {/* =====================================================
+            MAIN NAVIGATION LINKS
+        ===================================================== */}
+        <div className="flex-1 overflow-y-auto overflow-x-hidden scrollbar-thin scrollbar-thumb-rose-950 scrollbar-track-transparent px-4 py-6">
+          <nav className="space-y-2">
+            {/* SECTION TITLE */}
+            {!isCollapsed && (
+              <div className="mb-2 px-3">
+                <span className="text-[10px] font-extrabold uppercase tracking-widest text-rose-300/70">
+                  Navigasi Menu
+                </span>
+              </div>
+            )}
 
+            {/* 1. DASHBOARD */}
             <Link
               href="/admin"
+              onClick={() => setMobileOpen(false)}
               title={isCollapsed ? "Dashboard" : undefined}
               className={`
                 ${normalMenu}
@@ -187,41 +234,27 @@ export default function AdminSidebar({
                 ${isCollapsed ? "justify-center px-0" : ""}
               `}
             >
-              {pathname === "/admin" && (
-                <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[#D00043]" />
-              )}
-
               <span
                 className={`
-                  flex h-8 w-8 shrink-0 items-center justify-center
-                  rounded-lg
-                  border
+                  flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border
                   transition-all duration-200
                   ${
                     pathname === "/admin"
-                      ? "border-[#A50032]/50 bg-[#800020] text-white"
-                      : "border-white/[0.04] bg-white/[0.025] text-slate-500 group-hover:border-white/[0.08] group-hover:bg-white/[0.05] group-hover:text-slate-200"
+                      ? "border-white/20 bg-white/20 text-white shadow-inner"
+                      : "border-white/10 bg-white/5 text-rose-200 group-hover:bg-white/15 group-hover:text-white"
                   }
                 `}
               >
-                <LayoutDashboard className="h-[16px] w-[16px]" />
+                <LayoutDashboard className="h-4 w-4" />
               </span>
-
               <span
-                className={`
-                  whitespace-nowrap
-                  transition-all duration-200
-                  ${isCollapsed ? "hidden" : "block"}
-                `}
+                className={`whitespace-nowrap ${isCollapsed ? "hidden" : "block"}`}
               >
                 Dashboard
               </span>
             </Link>
 
-            {/* =================================================
-                MANAJEMEN TEKNISI
-            ================================================= */}
-
+            {/* 2. MANAJEMEN TEKNISI (WITH SUBMENU) */}
             <div>
               <button
                 type="button"
@@ -232,7 +265,6 @@ export default function AdminSidebar({
                     setOpenTeknisiMenu(true);
                     return;
                   }
-
                   setOpenTeknisiMenu(!openTeknisiMenu);
                 }}
                 className={`
@@ -241,36 +273,24 @@ export default function AdminSidebar({
                   ${isCollapsed ? "justify-center px-0" : ""}
                 `}
               >
-                {isTeknisiActive && (
-                  <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[#D00043]" />
-                )}
-
                 <div
-                  className={`
-                    flex min-w-0 items-center gap-3
-                    ${isCollapsed ? "justify-center" : ""}
-                  `}
+                  className={`flex min-w-0 items-center gap-3 ${isCollapsed ? "justify-center" : ""}`}
                 >
                   <span
                     className={`
-                      flex h-8 w-8 shrink-0
-                      items-center justify-center
-                      rounded-lg border
+                      flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border
+                      transition-all duration-200
                       ${
                         isTeknisiActive
-                          ? "border-[#A50032]/50 bg-[#800020] text-white"
-                          : "border-white/[0.04] bg-white/[0.025] text-slate-500 group-hover:bg-white/[0.05] group-hover:text-slate-200"
+                          ? "border-white/20 bg-white/20 text-white shadow-inner"
+                          : "border-white/10 bg-white/5 text-rose-200 group-hover:bg-white/15 group-hover:text-white"
                       }
                     `}
                   >
-                    <Users className="h-[16px] w-[16px]" />
+                    <Users className="h-4 w-4" />
                   </span>
-
                   <span
-                    className={`
-                      whitespace-nowrap
-                      ${isCollapsed ? "hidden" : "block"}
-                    `}
+                    className={`whitespace-nowrap ${isCollapsed ? "hidden" : "block"}`}
                   >
                     Manajemen Teknisi
                   </span>
@@ -278,106 +298,58 @@ export default function AdminSidebar({
 
                 {!isCollapsed &&
                   (openTeknisiMenu ? (
-                    <ChevronDown
-                      className={`
-                        ml-auto h-3.5 w-3.5
-                        ${isTeknisiActive ? "text-[#E27A97]" : "text-slate-600"}
-                      `}
-                    />
+                    <ChevronDown className="ml-auto h-4 w-4 text-rose-200" />
                   ) : (
-                    <ChevronRight className="ml-auto h-3.5 w-3.5 text-slate-600 group-hover:text-slate-300" />
+                    <ChevronRight className="ml-auto h-4 w-4 text-rose-200/70 group-hover:text-white" />
                   ))}
               </button>
 
-              {/* SUBMENU */}
-
+              {/* SUBMENU TEKNISI */}
               {!isCollapsed && openTeknisiMenu && (
-                <div className="relative ml-4 mt-1.5 border-l border-white/[0.07] pl-3">
-                  {/* DAFTAR TEKNISI */}
-
+                <div className="relative ml-4 mt-2 space-y-1 border-l-2 border-white/20 pl-3">
                   <Link
                     href="/admin/teknisi"
-                    className={`
-                        group/sub relative
-                        flex items-center gap-2.5
-                        rounded-lg px-3 py-2.5
-                        text-[11px] font-medium
-                        transition-all
-                        ${
-                          pathname === "/admin/teknisi"
-                            ? "bg-[#800020]/20 text-[#F1A1B8]"
-                            : "text-slate-500 hover:bg-white/[0.035] hover:text-slate-200"
-                        }
-                      `}
+                    onClick={() => setMobileOpen(false)}
+                    className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                      pathname === "/admin/teknisi"
+                        ? "bg-white/20 text-white font-bold"
+                        : "text-rose-100/70 hover:bg-white/10 hover:text-white"
+                    }`}
                   >
-                    {pathname === "/admin/teknisi" && (
-                      <span className="absolute -left-[17px] h-1.5 w-1.5 rounded-full bg-[#C4003D] ring-[3px] ring-[#070B17]" />
-                    )}
-
-                    <Users className="h-3.5 w-3.5 shrink-0 text-[#A50032]" />
-
+                    <Users className="h-3.5 w-3.5 text-rose-200" />
                     <span>Daftar Teknisi</span>
                   </Link>
 
-                  {/* TAMBAH TEKNISI */}
-
                   <Link
                     href="/admin/teknisi/tambah"
-                    className={`
-                        group/sub relative
-                        flex items-center gap-2.5
-                        rounded-lg px-3 py-2.5
-                        text-[11px] font-medium
-                        transition-all
-                        ${
-                          pathname === "/admin/teknisi/tambah"
-                            ? "bg-[#800020]/20 text-[#F1A1B8]"
-                            : "text-slate-500 hover:bg-white/[0.035] hover:text-slate-200"
-                        }
-                      `}
+                    onClick={() => setMobileOpen(false)}
+                    className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                      pathname === "/admin/teknisi/tambah"
+                        ? "bg-white/20 text-white font-bold"
+                        : "text-rose-100/70 hover:bg-white/10 hover:text-white"
+                    }`}
                   >
-                    {pathname === "/admin/teknisi/tambah" && (
-                      <span className="absolute -left-[17px] h-1.5 w-1.5 rounded-full bg-[#C4003D] ring-[3px] ring-[#070B17]" />
-                    )}
-
-                    <UserPlus className="h-3.5 w-3.5 shrink-0 text-[#A50032]" />
-
+                    <UserPlus className="h-3.5 w-3.5 text-rose-200" />
                     <span>Tambah Teknisi</span>
                   </Link>
 
-                  {/* TAMBAH PEKERJAAN */}
-
                   <Link
                     href="/admin/master-pekerjaan"
-                    className={`
-                        group/sub relative
-                        flex items-center gap-2.5
-                        rounded-lg px-3 py-2.5
-                        text-[11px] font-medium
-                        transition-all
-                        ${
-                          pathname?.startsWith("/admin/master-pekerjaan")
-                            ? "bg-[#800020]/20 text-[#F1A1B8]"
-                            : "text-slate-500 hover:bg-white/[0.035] hover:text-slate-200"
-                        }
-                      `}
+                    onClick={() => setMobileOpen(false)}
+                    className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                      pathname?.startsWith("/admin/master-pekerjaan")
+                        ? "bg-white/20 text-white font-bold"
+                        : "text-rose-100/70 hover:bg-white/10 hover:text-white"
+                    }`}
                   >
-                    {pathname?.startsWith("/admin/master-pekerjaan") && (
-                      <span className="absolute -left-[17px] h-1.5 w-1.5 rounded-full bg-[#C4003D] ring-[3px] ring-[#070B17]" />
-                    )}
-
-                    <CheckSquare className="h-3.5 w-3.5 shrink-0 text-[#A50032]" />
-
-                    <span>Tambah Pekerjaan</span>
+                    <CheckSquare className="h-3.5 w-3.5 text-rose-200" />
+                    <span>Master Pekerjaan</span>
                   </Link>
                 </div>
               )}
             </div>
 
-            {/* =================================================
-                MANAJEMEN PROJECT
-            ================================================= */}
-
+            {/* 3. MANAJEMEN PROJECT (WITH SUBMENU) */}
             <div>
               <button
                 type="button"
@@ -388,7 +360,6 @@ export default function AdminSidebar({
                     setOpenProjectMenu(true);
                     return;
                   }
-
                   setOpenProjectMenu(!openProjectMenu);
                 }}
                 className={`
@@ -397,36 +368,24 @@ export default function AdminSidebar({
                   ${isCollapsed ? "justify-center px-0" : ""}
                 `}
               >
-                {isProjectActive && (
-                  <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[#D00043]" />
-                )}
-
                 <div
-                  className={`
-                    flex min-w-0 items-center gap-3
-                    ${isCollapsed ? "justify-center" : ""}
-                  `}
+                  className={`flex min-w-0 items-center gap-3 ${isCollapsed ? "justify-center" : ""}`}
                 >
                   <span
                     className={`
-                      flex h-8 w-8 shrink-0
-                      items-center justify-center
-                      rounded-lg border
+                      flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border
+                      transition-all duration-200
                       ${
                         isProjectActive
-                          ? "border-[#A50032]/50 bg-[#800020] text-white"
-                          : "border-white/[0.04] bg-white/[0.025] text-slate-500 group-hover:bg-white/[0.05] group-hover:text-slate-200"
+                          ? "border-white/20 bg-white/20 text-white shadow-inner"
+                          : "border-white/10 bg-white/5 text-rose-200 group-hover:bg-white/15 group-hover:text-white"
                       }
                     `}
                   >
-                    <Building2 className="h-[16px] w-[16px]" />
+                    <Building2 className="h-4 w-4" />
                   </span>
-
                   <span
-                    className={`
-                      whitespace-nowrap
-                      ${isCollapsed ? "hidden" : "block"}
-                    `}
+                    className={`whitespace-nowrap ${isCollapsed ? "hidden" : "block"}`}
                   >
                     Manajemen Project
                   </span>
@@ -434,105 +393,145 @@ export default function AdminSidebar({
 
                 {!isCollapsed &&
                   (openProjectMenu ? (
-                    <ChevronDown
-                      className={`
-                        ml-auto h-3.5 w-3.5
-                        ${isProjectActive ? "text-[#E27A97]" : "text-slate-600"}
-                      `}
-                    />
+                    <ChevronDown className="ml-auto h-4 w-4 text-rose-200" />
                   ) : (
-                    <ChevronRight className="ml-auto h-3.5 w-3.5 text-slate-600 group-hover:text-slate-300" />
+                    <ChevronRight className="ml-auto h-4 w-4 text-rose-200/70 group-hover:text-white" />
                   ))}
               </button>
 
-              {/* SUBMENU */}
-
+              {/* SUBMENU PROJECT */}
               {!isCollapsed && openProjectMenu && (
-                <div className="relative ml-4 mt-1.5 border-l border-white/[0.07] pl-3">
-                  {/* DAFTAR PROJECT */}
-
+                <div className="relative ml-4 mt-2 space-y-1 border-l-2 border-white/20 pl-3">
                   <Link
                     href="/admin/project"
-                    className={`
-                        relative flex items-center gap-2.5
-                        rounded-lg px-3 py-2.5
-                        text-[11px] font-medium
-                        transition-all
-                        ${
-                          pathname === "/admin/project"
-                            ? "bg-[#800020]/20 text-[#F1A1B8]"
-                            : "text-slate-500 hover:bg-white/[0.035] hover:text-slate-200"
-                        }
-                      `}
+                    onClick={() => setMobileOpen(false)}
+                    className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                      pathname === "/admin/project"
+                        ? "bg-white/20 text-white font-bold"
+                        : "text-rose-100/70 hover:bg-white/10 hover:text-white"
+                    }`}
                   >
-                    {pathname === "/admin/project" && (
-                      <span className="absolute -left-[17px] h-1.5 w-1.5 rounded-full bg-[#C4003D] ring-[3px] ring-[#070B17]" />
-                    )}
-
-                    <Building2 className="h-3.5 w-3.5 shrink-0 text-[#A50032]" />
-
+                    <Building2 className="h-3.5 w-3.5 text-rose-200" />
                     <span>Daftar Project</span>
                   </Link>
 
-                  {/* TAMBAH PROJECT */}
-
                   <Link
                     href="/admin/project/tambah"
-                    className={`
-                        relative flex items-center gap-2.5
-                        rounded-lg px-3 py-2.5
-                        text-[11px] font-medium
-                        transition-all
-                        ${
-                          pathname === "/admin/project/tambah"
-                            ? "bg-[#800020]/20 text-[#F1A1B8]"
-                            : "text-slate-500 hover:bg-white/[0.035] hover:text-slate-200"
-                        }
-                      `}
+                    onClick={() => setMobileOpen(false)}
+                    className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                      pathname === "/admin/project/tambah"
+                        ? "bg-white/20 text-white font-bold"
+                        : "text-rose-100/70 hover:bg-white/10 hover:text-white"
+                    }`}
                   >
-                    {pathname === "/admin/project/tambah" && (
-                      <span className="absolute -left-[17px] h-1.5 w-1.5 rounded-full bg-[#C4003D] ring-[3px] ring-[#070B17]" />
-                    )}
-
-                    <FolderPlus className="h-3.5 w-3.5 shrink-0 text-[#A50032]" />
-
+                    <FolderPlus className="h-3.5 w-3.5 text-rose-200" />
                     <span>Tambah Project</span>
                   </Link>
 
-                  {/* LAPORAN KENDALA */}
-
                   <Link
                     href="/admin/laporan"
-                    className={`
-                        relative flex items-center gap-2.5
-                        rounded-lg px-3 py-2.5
-                        text-[11px] font-medium
-                        transition-all
-                        ${
-                          pathname === "/admin/laporan"
-                            ? "bg-[#800020]/20 text-[#F1A1B8]"
-                            : "text-slate-500 hover:bg-white/[0.035] hover:text-slate-200"
-                        }
-                      `}
+                    onClick={() => setMobileOpen(false)}
+                    className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                      pathname === "/admin/laporan"
+                        ? "bg-white/20 text-white font-bold"
+                        : "text-rose-100/70 hover:bg-white/10 hover:text-white"
+                    }`}
                   >
-                    {pathname === "/admin/laporan" && (
-                      <span className="absolute -left-[17px] h-1.5 w-1.5 rounded-full bg-[#C4003D] ring-[3px] ring-[#070B17]" />
-                    )}
-
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#A50032]" />
-
+                    <AlertTriangle className="h-3.5 w-3.5 text-rose-200" />
                     <span>Laporan Kendala</span>
                   </Link>
                 </div>
               )}
             </div>
 
-            {/* =================================================
-                BARANG KURANG
-            ================================================= */}
+            {/* =====================================================
+                4. ANSELL INFO (MENU TAMBAHAN PENGUMUMAN & SOP CRUD)
+            ===================================================== */}
+            <div>
+              <button
+                type="button"
+                title={isCollapsed ? "Ansell Info" : undefined}
+                onClick={() => {
+                  if (isCollapsed) {
+                    setIsCollapsed(false);
+                    setOpenAnsellInfoMenu(true);
+                    return;
+                  }
+                  setOpenAnsellInfoMenu(!openAnsellInfoMenu);
+                }}
+                className={`
+                  ${normalMenu}
+                  ${isAnsellInfoActive ? activeMenu : inactiveMenu}
+                  ${isCollapsed ? "justify-center px-0" : ""}
+                `}
+              >
+                <div
+                  className={`flex min-w-0 items-center gap-3 ${isCollapsed ? "justify-center" : ""}`}
+                >
+                  <span
+                    className={`
+                      flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border
+                      transition-all duration-200
+                      ${
+                        isAnsellInfoActive
+                          ? "border-white/20 bg-white/20 text-white shadow-inner"
+                          : "border-white/10 bg-white/5 text-rose-200 group-hover:bg-white/15 group-hover:text-white"
+                      }
+                    `}
+                  >
+                    <Megaphone className="h-4 w-4" />
+                  </span>
+                  <span
+                    className={`whitespace-nowrap ${isCollapsed ? "hidden" : "block"}`}
+                  >
+                    Ansell Info
+                  </span>
+                </div>
 
+                {!isCollapsed &&
+                  (openAnsellInfoMenu ? (
+                    <ChevronDown className="ml-auto h-4 w-4 text-rose-200" />
+                  ) : (
+                    <ChevronRight className="ml-auto h-4 w-4 text-rose-200/70 group-hover:text-white" />
+                  ))}
+              </button>
+
+              {/* SUBMENU ANSELL INFO (PENGUMUMAN & SOP) */}
+              {!isCollapsed && openAnsellInfoMenu && (
+                <div className="relative ml-4 mt-2 space-y-1 border-l-2 border-white/20 pl-3">
+                  <Link
+                    href="/admin/ansell-info/pengumuman"
+                    onClick={() => setMobileOpen(false)}
+                    className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                      pathname?.includes("/admin/ansell-info/pengumuman")
+                        ? "bg-white/20 text-white font-bold"
+                        : "text-rose-100/70 hover:bg-white/10 hover:text-white"
+                    }`}
+                  >
+                    <Megaphone className="h-3.5 w-3.5 text-rose-200" />
+                    <span>Pengumuman & Mention</span>
+                  </Link>
+
+                  <Link
+                    href="/admin/ansell-info/sop"
+                    onClick={() => setMobileOpen(false)}
+                    className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                      pathname?.includes("/admin/ansell-info/sop")
+                        ? "bg-white/20 text-white font-bold"
+                        : "text-rose-100/70 hover:bg-white/10 hover:text-white"
+                    }`}
+                  >
+                    <CheckSquare className="h-3.5 w-3.5 text-rose-200" />
+                    <span>Kelola SOP & K3</span>
+                  </Link>
+                </div>
+              )}
+            </div>
+
+            {/* 5. BARANG KURANG */}
             <Link
               href="/admin/barang"
+              onClick={() => setMobileOpen(false)}
               title={isCollapsed ? "Barang Kurang" : undefined}
               className={`
                 ${normalMenu}
@@ -540,41 +539,30 @@ export default function AdminSidebar({
                 ${isCollapsed ? "justify-center px-0" : ""}
               `}
             >
-              {isBarangActive && (
-                <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[#D00043]" />
-              )}
-
               <span
                 className={`
-                  flex h-8 w-8 shrink-0
-                  items-center justify-center
-                  rounded-lg border
+                  flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border
+                  transition-all duration-200
                   ${
                     isBarangActive
-                      ? "border-[#A50032]/50 bg-[#800020] text-white"
-                      : "border-white/[0.04] bg-white/[0.025] text-slate-500 group-hover:bg-white/[0.05] group-hover:text-slate-200"
+                      ? "border-white/20 bg-white/20 text-white shadow-inner"
+                      : "border-white/10 bg-white/5 text-rose-200 group-hover:bg-white/15 group-hover:text-white"
                   }
                 `}
               >
-                <Boxes className="h-[16px] w-[16px]" />
+                <Boxes className="h-4 w-4" />
               </span>
-
               <span
-                className={`
-                  whitespace-nowrap
-                  ${isCollapsed ? "hidden" : "block"}
-                `}
+                className={`whitespace-nowrap ${isCollapsed ? "hidden" : "block"}`}
               >
                 Barang Kurang
               </span>
             </Link>
 
-            {/* =================================================
-                PENGATURAN
-            ================================================= */}
-
+            {/* 6. PENGATURAN */}
             <Link
               href="/admin/pengaturan"
+              onClick={() => setMobileOpen(false)}
               title={isCollapsed ? "Pengaturan" : undefined}
               className={`
                 ${normalMenu}
@@ -582,154 +570,91 @@ export default function AdminSidebar({
                 ${isCollapsed ? "justify-center px-0" : ""}
               `}
             >
-              {isSettingActive && (
-                <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[#D00043]" />
-              )}
-
               <span
                 className={`
-                  flex h-8 w-8 shrink-0
-                  items-center justify-center
-                  rounded-lg border
+                  flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border
+                  transition-all duration-200
                   ${
                     isSettingActive
-                      ? "border-[#A50032]/50 bg-[#800020] text-white"
-                      : "border-white/[0.04] bg-white/[0.025] text-slate-500 group-hover:bg-white/[0.05] group-hover:text-slate-200"
+                      ? "border-white/20 bg-white/20 text-white shadow-inner"
+                      : "border-white/10 bg-white/5 text-rose-200 group-hover:bg-white/15 group-hover:text-white"
                   }
                 `}
               >
-                <Settings className="h-[16px] w-[16px]" />
+                <Settings className="h-4 w-4" />
               </span>
-
               <span
-                className={`
-                  whitespace-nowrap
-                  ${isCollapsed ? "hidden" : "block"}
-                `}
+                className={`whitespace-nowrap ${isCollapsed ? "hidden" : "block"}`}
               >
                 Pengaturan
               </span>
             </Link>
-          </div>
-        </nav>
-      </div>
-
-      {/* =====================================================
-          BOTTOM PROFILE
-      ===================================================== */}
-
-      <div
-        className={`
-          shrink-0
-          border-t border-white/[0.06]
-          bg-[#090E1C]
-          transition-all duration-300
-          ${isCollapsed ? "p-2.5" : "p-3"}
-        `}
-      >
-        {/* PROFILE */}
-
-        <div
-          className={`
-            mb-2.5 flex items-center
-            rounded-xl
-            border border-white/[0.05]
-            bg-white/[0.025]
-            transition-all duration-300
-            ${isCollapsed ? "justify-center p-2" : "gap-3 p-2.5"}
-          `}
-        >
-          {/* AVATAR */}
-
-          <div className="relative shrink-0">
-            <div
-              className={`
-                flex items-center justify-center
-                rounded-xl
-                border border-[#A50032]/40
-                bg-[#52001B]
-                font-black text-[#E995AB]
-                shadow-inner
-                ${isCollapsed ? "h-9 w-9 text-[10px]" : "h-9 w-9 text-[10px]"}
-              `}
-            >
-              AD
-            </div>
-
-            <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#090E1C] bg-emerald-400" />
-          </div>
-
-          {/* USER INFO */}
-
-          {!isCollapsed && (
-            <div className="min-w-0">
-              <p className="truncate text-[11px] font-bold text-white">
-                Administrator
-              </p>
-
-              <p className="mt-0.5 truncate text-[9px] font-medium text-slate-500">
-                {sessionData?.username || sessionData?.email || "admin"}
-              </p>
-            </div>
-          )}
+          </nav>
         </div>
 
-        {/* LOGOUT */}
-
-        <form action={logoutAction}>
-          <button
-            type="submit"
-            title={isCollapsed ? "Logout Sistem" : undefined}
+        {/* =====================================================
+            BOTTOM PROFILE & LOGOUT SYSTEM
+        ===================================================== */}
+        <div className="shrink-0 border-t border-white/10 bg-black/20 p-4">
+          <div
             className={`
-              group flex w-full
-              items-center
-              rounded-xl
-              border border-[#800020]/30
-              bg-[#800020]/[0.045]
-              text-[#D86A87]
-              transition-all duration-200
-              hover:border-[#A50032]/50
-              hover:bg-[#800020]/15
-              hover:text-[#F09AAF]
-              active:scale-[0.98]
-              ${
-                isCollapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2.5"
-              }
+              mb-3 flex items-center rounded-2xl border border-white/10 bg-white/5 p-3 shadow-2xs
+              ${isCollapsed ? "justify-center p-2" : "gap-3"}
             `}
           >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#800020]/10 text-[#D05A78] transition group-hover:bg-[#800020]/20">
-              <LogOut className="h-[15px] w-[15px]" />
-            </span>
+            <div className="relative shrink-0">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-[#600018] font-black text-rose-200 text-xs shadow-inner">
+                AD
+              </div>
+              <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#400010] bg-emerald-400" />
+            </div>
 
             {!isCollapsed && (
-              <span className="text-[10px] font-bold">Logout Sistem</span>
-            )}
-          </button>
-        </form>
-
-        {/* FOOTER */}
-
-        {!isCollapsed && (
-          <div className="mt-2.5 border-t border-white/[0.05] pt-2.5">
-            <div className="flex items-center justify-between px-1">
               <div className="min-w-0">
-                <p className="text-[9px] font-black tracking-wide text-slate-500">
-                  ANSELL
-                  <span className="text-[#A50032]">APOR</span>
+                <p className="truncate text-xs font-extrabold text-white">
+                  Administrator
                 </p>
-
-                <p className="mt-0.5 text-[8px] text-slate-700">
-                  Work Report System
+                <p className="truncate text-[10px] text-rose-200/70 font-medium">
+                  {sessionData?.username ||
+                    sessionData?.email ||
+                    "admin@ansellapor.com"}
                 </p>
               </div>
+            )}
+          </div>
 
-              <span className="rounded-md border border-white/[0.06] bg-white/[0.025] px-1.5 py-1 text-[7px] font-bold text-slate-600">
+          <form action={logoutAction}>
+            <button
+              type="submit"
+              title={isCollapsed ? "Logout Sistem" : undefined}
+              className={`
+                group flex w-full items-center rounded-2xl border border-rose-950/40
+                bg-rose-950/20 text-rose-200 transition-all duration-200
+                hover:bg-rose-900/40 hover:text-white active:scale-[0.98]
+                ${isCollapsed ? "justify-center px-0 py-3" : "gap-3 px-4 py-3"}
+              `}
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-white/10 text-rose-200 transition group-hover:bg-white/20">
+                <LogOut className="h-4 w-4" />
+              </span>
+              {!isCollapsed && (
+                <span className="text-xs font-bold">Logout Sistem</span>
+              )}
+            </button>
+          </form>
+
+          {!isCollapsed && (
+            <div className="mt-3 border-t border-white/10 pt-2.5 flex items-center justify-between px-1">
+              <span className="text-[9px] font-extrabold tracking-wider text-rose-200/60">
+                ANSELL<span className="text-rose-300">APOR</span>
+              </span>
+              <span className="rounded-lg border border-white/10 bg-white/5 px-2 py-0.5 text-[9px] font-bold text-rose-200/70">
                 v1.0.0
               </span>
             </div>
-          </div>
-        )}
-      </div>
-    </aside>
+          )}
+        </div>
+      </aside>
+    </>
   );
 }
