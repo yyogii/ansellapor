@@ -107,7 +107,7 @@ export default async function AdminProjectPage() {
   let projects: any[] = [];
 
   try {
-    // Ambil data project dari database dengan aman
+    // Ambil data project dari database Supabase dengan aman
     projects = await db.project.findMany({
       include: {
         teknisiList: {
@@ -139,16 +139,16 @@ export default async function AdminProjectPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-8 pb-12 font-sans">
-      {/* HEADER */}
-      <div className="relative flex flex-col gap-6 overflow-hidden rounded-[30px] border border-rose-950/25 bg-gradient-to-r from-[#400010] via-[#800020] to-[#200008] p-8 text-white shadow-xl sm:flex-row sm:items-center sm:justify-between">
+    <div className="mx-auto max-w-7xl space-y-6 sm:space-y-8 pb-12 font-sans px-2 sm:px-0">
+      {/* ================= HEADER BANNER ================= */}
+      <div className="relative flex flex-col gap-6 overflow-hidden rounded-[24px] sm:rounded-[30px] border border-rose-950/25 bg-gradient-to-r from-[#400010] via-[#800020] to-[#200008] p-6 sm:p-8 text-white shadow-xl lg:flex-row lg:items-center lg:justify-between">
         <div className="relative z-10 space-y-2">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3.5 py-1 text-xs font-semibold text-rose-200 shadow-sm backdrop-blur-md">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3 py-1 text-[11px] sm:text-xs font-semibold text-rose-200 shadow-sm backdrop-blur-md">
             <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
             Sistem Manajemen Data
           </span>
 
-          <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+          <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-white">
             Manajemen Project
           </h1>
 
@@ -160,7 +160,7 @@ export default async function AdminProjectPage() {
 
         <Link
           href="/admin/project/tambah"
-          className="relative z-10 inline-flex shrink-0 items-center justify-center gap-2.5 rounded-2xl bg-white px-6 py-3 text-xs font-extrabold text-[#800020] shadow-lg transition-all hover:scale-[1.02] hover:bg-rose-50 active:scale-[0.98] sm:text-sm"
+          className="relative z-10 inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-2.5 rounded-2xl bg-white px-5 sm:px-6 py-3 text-xs sm:text-sm font-extrabold text-[#800020] shadow-lg transition-all hover:scale-[1.02] hover:bg-rose-50 active:scale-[0.98]"
         >
           <Plus className="h-4 w-4" />
           Tambah Project Baru
@@ -170,10 +170,10 @@ export default async function AdminProjectPage() {
         <div className="pointer-events-none absolute -left-20 -top-20 h-48 w-48 rounded-full bg-white/5 blur-3xl" />
       </div>
 
-      {/* DAFTAR PROJECT */}
-      <div className="grid grid-cols-1 gap-5">
+      {/* ================= DAFTAR PROJECT ================= */}
+      <div className="grid grid-cols-1 gap-4 sm:gap-5">
         {projects.length === 0 ? (
-          <div className="space-y-3 rounded-[30px] border border-dashed border-gray-300 bg-white p-16 text-center shadow-sm">
+          <div className="space-y-3 rounded-[24px] sm:rounded-[30px] border border-dashed border-gray-300 bg-white p-12 sm:p-16 text-center shadow-sm">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-rose-100 bg-rose-50 text-[#800020]">
               <Building2 className="h-8 w-8" />
             </div>
@@ -219,17 +219,17 @@ export default async function AdminProjectPage() {
             return (
               <div
                 key={proj.id}
-                className="group flex flex-col justify-between gap-6 rounded-[30px] border border-gray-200/80 bg-white p-6 shadow-sm transition-all hover:-translate-y-[1px] hover:shadow-lg md:p-7 lg:flex-row lg:items-center"
+                className="group flex flex-col justify-between gap-5 sm:gap-6 rounded-[24px] sm:rounded-[30px] border border-gray-200/80 bg-white p-5 sm:p-6 md:p-7 shadow-sm transition-all hover:-translate-y-[1px] hover:shadow-lg lg:flex-row lg:items-center"
               >
                 {/* KOLOM 1 — INFORMASI PROJECT */}
-                <div className="min-w-[260px] space-y-2.5 lg:max-w-xs">
-                  <div className="flex items-center gap-2.5">
-                    <h2 className="text-sm font-extrabold tracking-tight text-gray-900 transition-colors group-hover:text-[#800020] sm:text-base">
+                <div className="min-w-[220px] sm:min-w-[260px] space-y-2 lg:max-w-xs">
+                  <div className="flex items-center justify-between sm:justify-start gap-2.5">
+                    <h2 className="text-sm sm:text-base font-extrabold tracking-tight text-gray-900 transition-colors group-hover:text-[#800020] truncate">
                       {proj.nama}
                     </h2>
 
                     <span
-                      className={`inline-flex items-center rounded-full border px-3 py-0.5 text-[10px] font-bold ${
+                      className={`inline-flex items-center rounded-full border px-2.5 sm:px-3 py-0.5 text-[10px] font-bold shrink-0 ${
                         isActive
                           ? "border-emerald-200/60 bg-emerald-50 text-emerald-700"
                           : "border-gray-200 bg-gray-100 text-gray-700"
@@ -247,16 +247,16 @@ export default async function AdminProjectPage() {
                   <p className="text-xs font-medium text-gray-400">
                     Quotation:{" "}
                     <span className="font-bold text-gray-700">
-                      {proj.quotationNumber || "-"}
+                      {proj.quotationNumber || proj.qty || "-"}
                     </span>
                   </p>
                 </div>
 
                 {/* KOLOM 2 — AKUMULASI PROGRESS */}
-                <div className="flex-1 rounded-[24px] border border-gray-100 bg-gray-50/70 p-4">
-                  <div className="space-y-3">
+                <div className="flex-1 rounded-[20px] sm:rounded-[24px] border border-gray-100 bg-gray-50/70 p-3.5 sm:p-4">
+                  <div className="space-y-2.5 sm:space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-gray-500">
+                      <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-gray-500">
                         Akumulasi Progress
                       </span>
                       <span className="text-xs font-black text-[#800020]">
@@ -271,14 +271,14 @@ export default async function AdminProjectPage() {
                       />
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 border-t border-gray-200/60 pt-3">
+                    <div className="grid grid-cols-3 gap-2 border-t border-gray-200/60 pt-2.5 sm:pt-3">
                       {/* Electrical */}
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="text-[10px] font-medium text-gray-400">
+                          <span className="text-[9px] sm:text-[10px] font-medium text-gray-400">
                             Electrical
                           </span>
-                          <span className="text-[10px] font-black text-gray-800">
+                          <span className="text-[9px] sm:text-[10px] font-black text-gray-800">
                             {progElectrical}%
                           </span>
                         </div>
@@ -293,10 +293,10 @@ export default async function AdminProjectPage() {
                       {/* Ventilasi */}
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="text-[10px] font-medium text-gray-400">
+                          <span className="text-[9px] sm:text-[10px] font-medium text-gray-400">
                             Ventilasi
                           </span>
-                          <span className="text-[10px] font-black text-gray-800">
+                          <span className="text-[9px] sm:text-[10px] font-black text-gray-800">
                             {progVentilasi}%
                           </span>
                         </div>
@@ -311,10 +311,10 @@ export default async function AdminProjectPage() {
                       {/* Cages */}
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="text-[10px] font-medium text-gray-400">
+                          <span className="text-[9px] sm:text-[10px] font-medium text-gray-400">
                             Cages
                           </span>
-                          <span className="text-[10px] font-black text-gray-800">
+                          <span className="text-[9px] sm:text-[10px] font-black text-gray-800">
                             {progCages}%
                           </span>
                         </div>
@@ -330,16 +330,16 @@ export default async function AdminProjectPage() {
                 </div>
 
                 {/* KOLOM 3 — DEADLINE & TEKNISI */}
-                <div className="flex min-w-[210px] flex-col justify-center gap-3 text-xs text-gray-600">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-col min-w-[200px] lg:min-w-[210px] justify-center gap-2.5 sm:gap-3 text-xs text-gray-600">
                   <div className="flex items-center gap-2.5 rounded-2xl border border-gray-100 bg-white px-3.5 py-2.5 shadow-sm">
                     <div className="rounded-xl border border-rose-100/60 bg-rose-50 p-2 text-[#800020]">
                       <Calendar className="h-3.5 w-3.5" />
                     </div>
                     <div>
-                      <span className="block text-[10px] font-bold uppercase leading-tight tracking-wide text-gray-400">
+                      <span className="block text-[9px] sm:text-[10px] font-bold uppercase leading-tight tracking-wide text-gray-400">
                         Deadline
                       </span>
-                      <span className="font-bold text-gray-800">
+                      <span className="font-bold text-gray-800 text-[11px] sm:text-xs">
                         {targetDate
                           ? new Date(targetDate).toLocaleDateString("id-ID", {
                               day: "numeric",
@@ -356,10 +356,10 @@ export default async function AdminProjectPage() {
                       <Users className="h-3.5 w-3.5" />
                     </div>
                     <div>
-                      <span className="block text-[10px] font-bold uppercase leading-tight tracking-wide text-gray-400">
+                      <span className="block text-[9px] sm:text-[10px] font-bold uppercase leading-tight tracking-wide text-gray-400">
                         Teknisi ({totalTeknisiLokasi} Orang)
                       </span>
-                      <span className="block max-w-[160px] truncate font-bold text-gray-800">
+                      <span className="block max-w-[160px] truncate font-bold text-gray-800 text-[11px] sm:text-xs">
                         {countElectrical} Elec | {countVentilasi} Vent |{" "}
                         {countCages} Cage
                       </span>
@@ -368,10 +368,10 @@ export default async function AdminProjectPage() {
                 </div>
 
                 {/* KOLOM 4 — AKSI */}
-                <div className="flex shrink-0 items-center justify-end gap-2 lg:justify-center">
+                <div className="flex shrink-0 items-center justify-end gap-2.5 pt-2 lg:pt-0 lg:justify-center border-t border-gray-100 lg:border-t-0">
                   <Link
                     href={`/admin/project/${proj.id}`}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#800020] to-[#500010] px-4 py-3 text-xs font-bold text-white shadow-md transition-all hover:scale-[1.02] hover:opacity-95 active:scale-[0.98]"
+                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#800020] to-[#500010] px-4 py-3 text-xs font-bold text-white shadow-md transition-all hover:scale-[1.02] hover:opacity-95 active:scale-[0.98]"
                   >
                     Detail
                     <ArrowUpRight className="h-4 w-4" />
