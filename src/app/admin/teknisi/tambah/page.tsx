@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Divisi } from "@prisma/client";
 import bcrypt from "bcrypt"; // Pastikan package bcrypt sudah di-install (npm i bcrypt @types/bcrypt)
+import SuccessToast from "@/components/SuccessToast";
 
 export default function TambahTeknisiPage() {
   async function handleSubmit(formData: FormData) {
@@ -48,42 +49,45 @@ export default function TambahTeknisiPage() {
       throw error;
     }
 
-    redirect("/admin/teknisi");
+    redirect(
+      "/admin/teknisi?success=" +
+        encodeURIComponent("Teknisi baru berhasil didaftarkan!"),
+    );
   }
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 pb-12">
-      {/* ================= HEADER BANNER UTAMA MODERN ================= */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#400010] via-[#800020] to-[#200008] p-8 text-white shadow-xl border border-rose-950/25 flex items-center justify-between gap-4">
+      {/* ================= HEADER BANNER UTAMA MODERN (DONGKER / NAVY) ================= */}
+      <div className="relative overflow-hidden rounded-3xl bg-slate-900 p-8 text-white shadow-xl border border-slate-800 flex items-center justify-between gap-4">
         <div className="relative z-10 flex items-center gap-5">
           <Link
             href="/admin/teknisi"
-            className="p-3 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 transition-all text-white backdrop-blur-md shadow-2xs hover:scale-105 active:scale-95 shrink-0"
+            className="p-3 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 transition-all text-white backdrop-blur-md shadow-xs hover:scale-105 active:scale-95 shrink-0"
           >
             <ArrowLeft className="h-5 w-5" />
           </Link>
           <div className="space-y-1">
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1 text-xs font-semibold text-rose-200 backdrop-blur-md border border-white/10 shadow-2xs">
+            <span className="inline-flex items-center gap-2 rounded-full bg-blue-500/20 px-3.5 py-1 text-xs font-semibold text-blue-300 backdrop-blur-md border border-blue-400/30 shadow-xs">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
               Management Teknisi
             </span>
             <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-white">
               Tambah Teknisi
             </h1>
-            <p className="text-rose-100/80 text-xs md:text-sm font-medium leading-relaxed">
+            <p className="text-slate-300 text-xs md:text-sm font-medium leading-relaxed">
               Tambahkan data teknisi baru untuk bergabung dalam tim lapangan.
             </p>
           </div>
         </div>
-        <div className="absolute -right-12 -bottom-12 h-48 w-48 rounded-full bg-rose-500/10 blur-3xl pointer-events-none"></div>
+        <div className="absolute -right-12 -bottom-12 h-48 w-48 rounded-full bg-blue-500/10 blur-3xl pointer-events-none"></div>
       </div>
 
       {/* FORM UTAMA */}
       <form action={handleSubmit} className="space-y-6">
         {/* SECTION 1: Informasi Akun */}
         <div className="bg-white p-7 md:p-8 rounded-3xl border border-gray-200/80 shadow-xs space-y-5">
-          <div className="flex items-center gap-3 pb-4 border-b border-gray-100 text-[#800020]">
-            <div className="p-2.5 bg-rose-50 rounded-2xl border border-rose-100/80 text-[#800020]">
+          <div className="flex items-center gap-3 pb-4 border-b border-gray-100 text-blue-700">
+            <div className="p-2.5 bg-blue-50 rounded-2xl border border-blue-100/80 text-blue-700">
               <User className="h-4 w-4" />
             </div>
             <div>
@@ -99,7 +103,7 @@ export default function TambahTeknisiPage() {
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-bold text-gray-700 mb-2 flex items-center gap-1">
-                Nama Lengkap <span className="text-rose-600">*</span>
+                Nama Lengkap <span className="text-blue-600">*</span>
               </label>
               <div className="relative">
                 <input
@@ -107,7 +111,7 @@ export default function TambahTeknisiPage() {
                   name="nama"
                   required
                   placeholder="Masukkan nama lengkap teknisi"
-                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 pl-11 pr-4 py-3 text-xs text-gray-900 focus:bg-white focus:ring-2 focus:ring-[#800020] focus:border-transparent outline-none transition-all placeholder:text-gray-400 font-medium"
+                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 pl-11 pr-4 py-3 text-xs text-gray-900 focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-transparent outline-none transition-all placeholder:text-gray-400 font-medium"
                 />
                 <User className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
               </div>
@@ -115,7 +119,7 @@ export default function TambahTeknisiPage() {
 
             <div>
               <label className="block text-xs font-bold text-gray-700 mb-2 flex items-center gap-1">
-                Username <span className="text-rose-600">*</span>
+                Username <span className="text-blue-600">*</span>
               </label>
               <div className="relative">
                 <input
@@ -123,7 +127,7 @@ export default function TambahTeknisiPage() {
                   name="username"
                   required
                   placeholder="Masukkan username"
-                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 pl-11 pr-4 py-3 text-xs text-gray-900 focus:bg-white focus:ring-2 focus:ring-[#800020] focus:border-transparent outline-none transition-all placeholder:text-gray-400 font-medium"
+                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 pl-11 pr-4 py-3 text-xs text-gray-900 focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-transparent outline-none transition-all placeholder:text-gray-400 font-medium"
                 />
                 <AtSign className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
               </div>
@@ -134,7 +138,7 @@ export default function TambahTeknisiPage() {
 
             <div>
               <label className="block text-xs font-bold text-gray-700 mb-2 flex items-center gap-1">
-                Password <span className="text-rose-600">*</span>
+                Password <span className="text-blue-600">*</span>
               </label>
               <div className="relative">
                 <input
@@ -142,7 +146,7 @@ export default function TambahTeknisiPage() {
                   name="password"
                   required
                   placeholder="Masukkan password"
-                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 pl-11 pr-4 py-3 text-xs text-gray-900 focus:bg-white focus:ring-2 focus:ring-[#800020] focus:border-transparent outline-none transition-all placeholder:text-gray-400 font-medium"
+                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 pl-11 pr-4 py-3 text-xs text-gray-900 focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-transparent outline-none transition-all placeholder:text-gray-400 font-medium"
                 />
                 <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
               </div>
@@ -153,13 +157,13 @@ export default function TambahTeknisiPage() {
 
             <div>
               <label className="block text-xs font-bold text-gray-700 mb-2 flex items-center gap-1">
-                Jabatan <span className="text-rose-600">*</span>
+                Jabatan <span className="text-blue-600">*</span>
               </label>
               <div className="relative">
                 <select
                   name="jabatan"
                   required
-                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 pl-11 pr-4 py-3 text-xs text-gray-900 font-medium outline-none focus:bg-white focus:ring-2 focus:ring-[#800020] appearance-none"
+                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 pl-11 pr-4 py-3 text-xs text-gray-900 font-medium outline-none focus:bg-white focus:ring-2 focus:ring-blue-600 appearance-none"
                 >
                   <option value="" className="text-gray-400">
                     Pilih jabatan
@@ -178,13 +182,13 @@ export default function TambahTeknisiPage() {
 
             <div className="sm:col-span-2">
               <label className="block text-xs font-bold text-gray-700 mb-2 flex items-center gap-1">
-                Divisi Utama <span className="text-rose-600">*</span>
+                Divisi Utama <span className="text-blue-600">*</span>
               </label>
               <div className="relative">
                 <select
                   name="divisi"
                   required
-                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 pl-11 pr-4 py-3 text-xs text-gray-900 font-medium outline-none focus:bg-white focus:ring-2 focus:ring-[#800020] appearance-none"
+                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 pl-11 pr-4 py-3 text-xs text-gray-900 font-medium outline-none focus:bg-white focus:ring-2 focus:ring-blue-600 appearance-none"
                 >
                   <option value="" className="text-gray-400">
                     Pilih divisi
@@ -201,8 +205,8 @@ export default function TambahTeknisiPage() {
 
         {/* SECTION 2: Informasi Tambahan */}
         <div className="bg-white p-7 md:p-8 rounded-3xl border border-gray-200/80 shadow-xs space-y-5">
-          <div className="flex items-center gap-3 pb-4 border-b border-gray-100 text-[#800020]">
-            <div className="p-2.5 bg-rose-50 rounded-2xl border border-rose-100/80 text-[#800020]">
+          <div className="flex items-center gap-3 pb-4 border-b border-gray-100 text-blue-700">
+            <div className="p-2.5 bg-blue-50 rounded-2xl border border-blue-100/80 text-blue-700">
               <Phone className="h-4 w-4" />
             </div>
             <div>
@@ -225,7 +229,7 @@ export default function TambahTeknisiPage() {
                   type="text"
                   name="noHp"
                   placeholder="Masukkan nomor HP aktif"
-                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 pl-11 pr-4 py-3 text-xs text-gray-900 focus:bg-white focus:ring-2 focus:ring-[#800020] focus:border-transparent outline-none transition-all placeholder:text-gray-400 font-medium"
+                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 pl-11 pr-4 py-3 text-xs text-gray-900 focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-transparent outline-none transition-all placeholder:text-gray-400 font-medium"
                 />
                 <Phone className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
               </div>
@@ -240,7 +244,7 @@ export default function TambahTeknisiPage() {
                   name="alamat"
                   rows={3}
                   placeholder="Masukkan alamat lengkap teknisi"
-                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 pl-11 pr-4 py-3 text-xs text-gray-900 focus:bg-white focus:ring-2 focus:ring-[#800020] focus:border-transparent outline-none transition-all resize-none placeholder:text-gray-400 font-medium"
+                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 pl-11 pr-4 py-3 text-xs text-gray-900 focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-transparent outline-none transition-all resize-none placeholder:text-gray-400 font-medium"
                 ></textarea>
                 <MapPin className="absolute left-4 top-3.5 h-4 w-4 text-gray-400 pointer-events-none" />
               </div>
@@ -258,7 +262,7 @@ export default function TambahTeknisiPage() {
           </Link>
           <button
             type="submit"
-            className="inline-flex items-center gap-2 bg-gradient-to-r from-[#800020] to-[#500010] hover:opacity-95 text-white text-xs font-bold px-7 py-3 rounded-2xl transition-all shadow-md hover:scale-[1.02] active:scale-[0.98]"
+            className="inline-flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-700 hover:opacity-95 text-white text-xs font-bold px-7 py-3 rounded-2xl transition-all shadow-md hover:scale-[1.02] active:scale-[0.98]"
           >
             <UserPlus className="h-4 w-4" /> Simpan Teknisi
           </button>
