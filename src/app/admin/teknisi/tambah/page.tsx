@@ -58,7 +58,7 @@ export default function TambahTeknisiPage() {
   return (
     <div className="max-w-4xl mx-auto space-y-8 pb-12">
       {/* ================= HEADER BANNER UTAMA MODERN (DONGKER / NAVY) ================= */}
-      <div className="relative overflow-hidden rounded-3xl bg-slate-900 p-8 text-white shadow-xl border border-slate-800 flex items-center justify-between gap-4">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#400010] via-[#800020] to-[#200008] p-8 text-white shadow-xl border border-rose-950/25 flex items-center justify-between gap-4">
         <div className="relative z-10 flex items-center gap-5">
           <Link
             href="/admin/teknisi"
