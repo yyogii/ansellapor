@@ -225,3 +225,21 @@ model Notification {
 
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
+
+model Announcement {
+  id           String   @id @default(uuid())
+  judul        String
+  isi          String
+  targetMention String  // "ALL" atau nama divisi
+  createdAt    DateTime @default(now())
+}
+
+model SopItem {
+  id           String   @id @default(uuid())
+  judul        String
+  kategori     String   // "SOP_ALL", "SOP_DIVISI", "K3"
+  divisiTarget String   @default("ALL")
+  linkFile     String?
+  deskripsi    String?
+  createdAt    DateTime @default(now())
+}
