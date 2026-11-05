@@ -32,15 +32,10 @@ export default function AdminSidebar({
   isCollapsed: boolean;
   setIsCollapsed: (val: boolean) => void;
 }) {
-  const [openTeknisiMenu, setOpenTeknisiMenu] = useState(false);
-  const [openProjectMenu, setOpenProjectMenu] = useState(false);
-  const [openAnsellInfoMenu, setOpenAnsellInfoMenu] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
-
   const pathname = usePathname();
 
   /* =========================================================
-     ACTIVE STATE
+     ACTIVE STATE & AUTO EXPAND DROPDOWN
   ========================================================= */
   const isTeknisiActive =
     pathname?.startsWith("/admin/teknisi") ||
@@ -51,6 +46,14 @@ export default function AdminSidebar({
     pathname?.startsWith("/admin/laporan");
 
   const isAnsellInfoActive = pathname?.startsWith("/admin/ansell-info");
+
+  // State menu dropdown langsung terbuka jika halamannya sedang aktif
+  const [openTeknisiMenu, setOpenTeknisiMenu] = useState(isTeknisiActive);
+  const [openProjectMenu, setOpenProjectMenu] = useState(isProjectActive);
+  const [openAnsellInfoMenu, setOpenAnsellInfoMenu] =
+    useState(isAnsellInfoActive);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
   const isBarangActive = pathname?.startsWith("/admin/barang");
   const isSettingActive = pathname?.startsWith("/admin/pengaturan");
 
@@ -67,31 +70,31 @@ export default function AdminSidebar({
   };
 
   /* =========================================================
-     MENU ITEM CLASS (TEMA DONGKER / NAVY)
+     MENU ITEM CLASS (TEMA DONGKER & AKSEN MAROON)
   ========================================================= */
   const normalMenu =
     "group relative flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-xs font-bold transition-all duration-200";
 
   const activeMenu =
-    "bg-gradient-to-r from-blue-600 to-indigo-700 text-white shadow-md shadow-blue-950/30";
+    "bg-gradient-to-r from-[#800020] to-[#500010] text-white shadow-md shadow-rose-950/30";
 
   const inactiveMenu = "text-slate-300 hover:bg-white/10 hover:text-white";
 
   return (
     <>
       {/* =========================================================
-         MOBILE TOP NAVBAR & TOGGLE BUTTON
+          MOBILE TOP NAVBAR & TOGGLE BUTTON
       ========================================================= */}
       <div className="lg:hidden fixed top-0 left-0 right-0 z-40 flex items-center justify-between bg-slate-900 px-4 py-3 text-white border-b border-slate-800 shadow-md">
         <div className="flex items-center gap-2.5">
           <div className="p-2 bg-white/10 rounded-xl border border-white/10 backdrop-blur-md">
-            <FolderPlus className="h-4 w-4 text-blue-400" />
+            <FolderPlus className="h-4 w-4 text-rose-400" />
           </div>
           <div>
             <span className="font-extrabold text-sm tracking-tight text-white">
               ANSELL
             </span>
-            <span className="font-extrabold text-sm tracking-tight text-blue-400">
+            <span className="font-extrabold text-sm tracking-tight text-rose-500">
               APOR
             </span>
             <span className="block text-[9px] text-slate-400 uppercase tracking-widest font-semibold">
@@ -114,7 +117,7 @@ export default function AdminSidebar({
       </div>
 
       {/* =========================================================
-         MOBILE BACKDROP OVERLAY
+          MOBILE BACKDROP OVERLAY
       ========================================================= */}
       {mobileOpen && (
         <div
@@ -124,7 +127,7 @@ export default function AdminSidebar({
       )}
 
       {/* =========================================================
-         SIDEBAR CONTAINER (TEMA DONGKER / NAVY)
+          SIDEBAR CONTAINER (TEMA DONGKER / NAVY)
       ========================================================= */}
       <aside
         className={`
@@ -160,10 +163,10 @@ export default function AdminSidebar({
           >
             <div className="text-lg font-extrabold tracking-tight">
               <span className="text-white">ANSELL</span>
-              <span className="text-blue-400">APOR</span>
+              <span className="text-rose-500">APOR</span>
             </div>
             <div className="mt-0.5 flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
+              <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
               <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-slate-400">
                 Administrator
               </span>
@@ -234,7 +237,7 @@ export default function AdminSidebar({
                   transition-all duration-200
                   ${
                     pathname === "/admin"
-                      ? "border-blue-400/30 bg-blue-600 text-white shadow-inner"
+                      ? "border-rose-400/30 bg-[#800020] text-white shadow-inner"
                       : "border-slate-800 bg-slate-900 text-slate-400 group-hover:bg-slate-800 group-hover:text-white"
                   }
                 `}
@@ -276,7 +279,7 @@ export default function AdminSidebar({
                       transition-all duration-200
                       ${
                         isTeknisiActive
-                          ? "border-blue-400/30 bg-blue-600 text-white shadow-inner"
+                          ? "border-rose-400/30 bg-[#800020] text-white shadow-inner"
                           : "border-slate-800 bg-slate-900 text-slate-400 group-hover:bg-slate-800 group-hover:text-white"
                       }
                     `}
@@ -305,11 +308,11 @@ export default function AdminSidebar({
                     onClick={() => setMobileOpen(false)}
                     className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
                       pathname === "/admin/teknisi"
-                        ? "bg-blue-600/20 text-blue-400 font-bold"
+                        ? "bg-rose-950/40 text-rose-400 font-bold"
                         : "text-slate-400 hover:bg-slate-900 hover:text-white"
                     }`}
                   >
-                    <Users className="h-3.5 w-3.5 text-blue-400" />
+                    <Users className="h-3.5 w-3.5 text-rose-400" />
                     <span>Daftar Teknisi</span>
                   </Link>
 
@@ -318,11 +321,11 @@ export default function AdminSidebar({
                     onClick={() => setMobileOpen(false)}
                     className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
                       pathname === "/admin/teknisi/tambah"
-                        ? "bg-blue-600/20 text-blue-400 font-bold"
+                        ? "bg-rose-950/40 text-rose-400 font-bold"
                         : "text-slate-400 hover:bg-slate-900 hover:text-white"
                     }`}
                   >
-                    <UserPlus className="h-3.5 w-3.5 text-blue-400" />
+                    <UserPlus className="h-3.5 w-3.5 text-rose-400" />
                     <span>Tambah Teknisi</span>
                   </Link>
 
@@ -331,11 +334,11 @@ export default function AdminSidebar({
                     onClick={() => setMobileOpen(false)}
                     className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
                       pathname?.startsWith("/admin/master-pekerjaan")
-                        ? "bg-blue-600/20 text-blue-400 font-bold"
+                        ? "bg-rose-950/40 text-rose-400 font-bold"
                         : "text-slate-400 hover:bg-slate-900 hover:text-white"
                     }`}
                   >
-                    <CheckSquare className="h-3.5 w-3.5 text-blue-400" />
+                    <CheckSquare className="h-3.5 w-3.5 text-rose-400" />
                     <span>Master Pekerjaan</span>
                   </Link>
                 </div>
@@ -370,7 +373,7 @@ export default function AdminSidebar({
                       transition-all duration-200
                       ${
                         isProjectActive
-                          ? "border-blue-400/30 bg-blue-600 text-white shadow-inner"
+                          ? "border-rose-400/30 bg-[#800020] text-white shadow-inner"
                           : "border-slate-800 bg-slate-900 text-slate-400 group-hover:bg-slate-800 group-hover:text-white"
                       }
                     `}
@@ -399,11 +402,11 @@ export default function AdminSidebar({
                     onClick={() => setMobileOpen(false)}
                     className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
                       pathname === "/admin/project"
-                        ? "bg-blue-600/20 text-blue-400 font-bold"
+                        ? "bg-rose-950/40 text-rose-400 font-bold"
                         : "text-slate-400 hover:bg-slate-900 hover:text-white"
                     }`}
                   >
-                    <Building2 className="h-3.5 w-3.5 text-blue-400" />
+                    <Building2 className="h-3.5 w-3.5 text-rose-400" />
                     <span>Daftar Project</span>
                   </Link>
 
@@ -412,11 +415,11 @@ export default function AdminSidebar({
                     onClick={() => setMobileOpen(false)}
                     className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
                       pathname === "/admin/project/tambah"
-                        ? "bg-blue-600/20 text-blue-400 font-bold"
+                        ? "bg-rose-950/40 text-rose-400 font-bold"
                         : "text-slate-400 hover:bg-slate-900 hover:text-white"
                     }`}
                   >
-                    <FolderPlus className="h-3.5 w-3.5 text-blue-400" />
+                    <FolderPlus className="h-3.5 w-3.5 text-rose-400" />
                     <span>Tambah Project</span>
                   </Link>
 
@@ -425,11 +428,11 @@ export default function AdminSidebar({
                     onClick={() => setMobileOpen(false)}
                     className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
                       pathname === "/admin/laporan"
-                        ? "bg-blue-600/20 text-blue-400 font-bold"
+                        ? "bg-rose-950/40 text-rose-400 font-bold"
                         : "text-slate-400 hover:bg-slate-900 hover:text-white"
                     }`}
                   >
-                    <AlertTriangle className="h-3.5 w-3.5 text-blue-400" />
+                    <AlertTriangle className="h-3.5 w-3.5 text-rose-400" />
                     <span>Laporan Kendala</span>
                   </Link>
                 </div>
@@ -464,7 +467,7 @@ export default function AdminSidebar({
                       transition-all duration-200
                       ${
                         isAnsellInfoActive
-                          ? "border-blue-400/30 bg-blue-600 text-white shadow-inner"
+                          ? "border-rose-400/30 bg-[#800020] text-white shadow-inner"
                           : "border-slate-800 bg-slate-900 text-slate-400 group-hover:bg-slate-800 group-hover:text-white"
                       }
                     `}
@@ -493,11 +496,11 @@ export default function AdminSidebar({
                     onClick={() => setMobileOpen(false)}
                     className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
                       pathname?.includes("/admin/ansell-info/pengumuman")
-                        ? "bg-blue-600/20 text-blue-400 font-bold"
+                        ? "bg-rose-950/40 text-rose-400 font-bold"
                         : "text-slate-400 hover:bg-slate-900 hover:text-white"
                     }`}
                   >
-                    <Megaphone className="h-3.5 w-3.5 text-blue-400" />
+                    <Megaphone className="h-3.5 w-3.5 text-rose-400" />
                     <span>Pengumuman & Mention</span>
                   </Link>
 
@@ -506,11 +509,11 @@ export default function AdminSidebar({
                     onClick={() => setMobileOpen(false)}
                     className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
                       pathname?.includes("/admin/ansell-info/sop")
-                        ? "bg-blue-600/20 text-blue-400 font-bold"
+                        ? "bg-rose-950/40 text-rose-400 font-bold"
                         : "text-slate-400 hover:bg-slate-900 hover:text-white"
                     }`}
                   >
-                    <CheckSquare className="h-3.5 w-3.5 text-blue-400" />
+                    <CheckSquare className="h-3.5 w-3.5 text-rose-400" />
                     <span>Kelola SOP & K3</span>
                   </Link>
                 </div>
@@ -534,7 +537,7 @@ export default function AdminSidebar({
                   transition-all duration-200
                   ${
                     isBarangActive
-                      ? "border-blue-400/30 bg-blue-600 text-white shadow-inner"
+                      ? "border-rose-400/30 bg-[#800020] text-white shadow-inner"
                       : "border-slate-800 bg-slate-900 text-slate-400 group-hover:bg-slate-800 group-hover:text-white"
                   }
                 `}
@@ -565,7 +568,7 @@ export default function AdminSidebar({
                   transition-all duration-200
                   ${
                     isSettingActive
-                      ? "border-blue-400/30 bg-blue-600 text-white shadow-inner"
+                      ? "border-rose-400/30 bg-[#800020] text-white shadow-inner"
                       : "border-slate-800 bg-slate-900 text-slate-400 group-hover:bg-slate-800 group-hover:text-white"
                   }
                 `}
@@ -592,7 +595,7 @@ export default function AdminSidebar({
             `}
           >
             <div className="relative shrink-0">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-500/30 bg-blue-900/50 font-black text-blue-300 text-xs shadow-inner">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-rose-500/30 bg-rose-950/50 font-black text-rose-300 text-xs shadow-inner">
                 AD
               </div>
               <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-slate-950 bg-emerald-400" />
@@ -635,7 +638,7 @@ export default function AdminSidebar({
           {!isCollapsed && (
             <div className="mt-3 border-t border-slate-800/80 pt-2.5 flex items-center justify-between px-1">
               <span className="text-[9px] font-extrabold tracking-wider text-slate-500">
-                ANSELL<span className="text-blue-400">APOR</span>
+                ANSELL<span className="text-rose-500">APOR</span>
               </span>
               <span className="rounded-lg border border-slate-800 bg-slate-900 px-2 py-0.5 text-[9px] font-bold text-slate-400">
                 v1.0.0
