@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useOptimistic, startTransition } from "react";
 import {
   Megaphone,
   Heart,
@@ -71,8 +71,37 @@ export default function TechnicianAnnouncementFeed({
   );
   const [openComments, setOpenComments] = useState<string[]>([]);
 
+  // Optimistic state untuk membuat tombol like langsung responsif tanpa delay
+  const [optimisticAnnouncements, setOptimisticAnnouncements] = useOptimistic(
+    announcements,
+    (state, announcementIdToToggle: string) => {
+      return state.map((item) => {
+        if (item.id === announcementIdToToggle) {
+          const isCurrentlyLiked = item.likes.some(
+            (l) => l.userId && l.userId === currentUserId,
+          );
+
+          let updatedLikes = [...item.likes];
+          if (isCurrentlyLiked) {
+            updatedLikes = updatedLikes.filter(
+              (l) => l.userId !== currentUserId,
+            );
+          } else {
+            updatedLikes.push({
+              id: "temp-id-" + Date.now(),
+              userId: currentUserId,
+            });
+          }
+
+          return { ...item, likes: updatedLikes };
+        }
+        return item;
+      });
+    },
+  );
+
   const filteredAnnouncements = useMemo(() => {
-    let result = [...announcements];
+    let result = [...optimisticAnnouncements];
 
     if (activeTab === "MENTION") {
       result = result.filter(
@@ -101,7 +130,13 @@ export default function TechnicianAnnouncementFeed({
     });
 
     return result;
-  }, [announcements, activeTab, search, sortOrder, technicianDivision]);
+  }, [
+    optimisticAnnouncements,
+    activeTab,
+    search,
+    sortOrder,
+    technicianDivision,
+  ]);
 
   const toggleSave = (id: string) => {
     setSavedPosts((previous) =>
@@ -288,9 +323,8 @@ export default function TechnicianAnnouncementFeed({
             </div>
           ) : (
             filteredAnnouncements.map((item) => {
-              // Cek apakah user teknisi yang login sudah melike postingan ini di database
               const isLiked = item.likes.some(
-                (l) => l.userId === currentUserId,
+                (l) => l.userId && l.userId === currentUserId,
               );
               const isSaved = savedPosts.includes(item.id);
               const isCommentOpen = openComments.includes(item.id);
@@ -374,9 +408,17 @@ export default function TechnicianAnnouncementFeed({
                     </button>
                   </div>
 
-                  {/* ACTIONS (LIKE DENGAN SERVER ACTION) */}
+                  {/* ACTIONS (LIKE DENGAN INSTANT OPTIMISTIC UPDATE) */}
                   <div className="mx-5 grid grid-cols-3 border-b border-slate-100 py-1 sm:mx-6">
-                    <form action={toggleLikeAction} className="flex">
+                    <form
+                      action={async (formData) => {
+                        startTransition(async () => {
+                          setOptimisticAnnouncements(item.id);
+                          await toggleLikeAction(formData);
+                        });
+                      }}
+                      className="flex"
+                    >
                       <input
                         type="hidden"
                         name="announcementId"
@@ -469,7 +511,6 @@ export default function TechnicianAnnouncementFeed({
                       <form
                         action={async (formData) => {
                           await addCommentAction(formData);
-                          // Reset input state lokal untuk card ini
                           setCommentInputs((previous) => ({
                             ...previous,
                             [item.id]: "",
