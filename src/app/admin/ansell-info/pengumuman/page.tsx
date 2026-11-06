@@ -11,6 +11,7 @@ import {
 import AnnouncementFeed from "./AnnouncementFeed";
 
 const PAGE_PATH = "/admin/ansell-info/pengumuman";
+const TECH_PAGE_PATH = "/info/pengumuman"; // Path halaman teknisi jika ada
 
 // ===============================
 // SERVER ACTION: TAMBAH PENGUMUMAN
@@ -37,6 +38,7 @@ async function createPengumumanAction(formData: FormData) {
   });
 
   revalidatePath(PAGE_PATH);
+  revalidatePath(TECH_PAGE_PATH);
 }
 
 // ===============================
@@ -54,14 +56,104 @@ async function deletePengumumanAction(formData: FormData) {
   });
 
   revalidatePath(PAGE_PATH);
+  revalidatePath(TECH_PAGE_PATH);
+}
+
+// ===============================
+// SERVER ACTION: TOGGLE LIKE
+// ===============================
+async function toggleLikeAction(formData: FormData) {
+  "use server";
+
+  const announcementId = String(formData.get("announcementId") ?? "");
+  const userId = String(formData.get("userId") ?? "");
+
+  if (!announcementId || !userId) return;
+
+  // Cek apakah user sudah pernah like sebelumnya
+  const existingLike = await db.announcementLike.findUnique({
+    where: {
+      announcementId_userId: {
+        announcementId,
+        userId,
+      },
+    },
+  });
+
+  if (existingLike) {
+    // Unlike (Hapus)
+    await db.announcementLike.delete({
+      where: { id: existingLike.id },
+    });
+  } else {
+    // Like (Buat baru)
+    await db.announcementLike.create({
+      data: {
+        announcementId,
+        userId,
+      },
+    });
+  }
+
+  revalidatePath(PAGE_PATH);
+  revalidatePath(TECH_PAGE_PATH);
+}
+
+// ===============================
+// SERVER ACTION: TAMBAH KOMENTAR
+// ===============================
+async function addCommentAction(formData: FormData) {
+  "use server";
+
+  const announcementId = String(formData.get("announcementId") ?? "");
+  const userId = String(formData.get("userId") ?? "");
+  const isi = String(formData.get("isi") ?? "").trim();
+
+  if (!announcementId || !userId || !isi) return;
+
+  await db.announcementComment.create({
+    data: {
+      announcementId,
+      userId,
+      isi,
+    },
+  });
+
+  revalidatePath(PAGE_PATH);
+  revalidatePath(TECH_PAGE_PATH);
 }
 
 // ===============================
 // HALAMAN PENGUMUMAN ADMIN
 // ===============================
 export default async function PengumumanAdminPage() {
-  // Ambil data pengumuman dari database
+  // Ambil data admin yang sedang aktif (contoh mengambil user admin pertama atau dari session)
+  // Sesuaikan pengambilan currentAdmin sesuai sistem auth Anda
+  const adminUser = await db.user.findFirst({
+    where: { role: "ADMIN" },
+  });
+
+  const currentUserId = adminUser ? adminUser.id : "";
+
+  // Ambil data pengumuman lengkap dengan relasi likes & comments dari database
   const announcements = await db.announcement.findMany({
+    include: {
+      likes: true,
+      comments: {
+        include: {
+          user: {
+            select: {
+              id: true,
+              nama: true,
+              role: true,
+            },
+          },
+        },
+        orderBy: {
+          createdAt: "asc",
+        },
+      },
+    },
     orderBy: {
       createdAt: "desc",
     },
@@ -74,16 +166,24 @@ export default async function PengumumanAdminPage() {
     isi: item.isi,
     targetMention: item.targetMention,
     createdAt: item.createdAt.toISOString(),
+    likes: item.likes.map((l) => ({ id: l.id, userId: l.userId })),
+    comments: item.comments.map((c) => ({
+      id: c.id,
+      isi: c.isi,
+      createdAt: c.createdAt.toISOString(),
+      user: {
+        id: c.user.id,
+        nama: c.user.nama,
+        role: c.user.role,
+      },
+    })),
   }));
 
   return (
     <main className="mx-auto w-full max-w-[1600px] space-y-6 pb-12 font-sans">
-      {/* =====================================
-          HEADER BANNER
-      ===================================== */}
+      {/* HEADER BANNER */}
       <section className="relative isolate overflow-hidden rounded-[28px] border border-rose-950/20 bg-gradient-to-r from-[#35000e] via-[#850024] to-[#3b0010] px-6 py-8 text-white shadow-xl md:px-9 md:py-10">
         <div className="absolute -right-12 -top-24 h-72 w-72 rounded-full border-[35px] border-white/[0.04]" />
-
         <div className="absolute -bottom-32 right-1/3 h-64 w-64 rounded-full border-[30px] border-white/[0.04]" />
 
         <div className="relative z-10 flex items-center gap-5">
@@ -109,13 +209,9 @@ export default async function PengumumanAdminPage() {
         </div>
       </section>
 
-      {/* =====================================
-          GRID UTAMA
-      ===================================== */}
+      {/* GRID UTAMA */}
       <section className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[390px_minmax(0,1fr)]">
-        {/* =====================================
-            FORM BUAT PENGUMUMAN
-        ===================================== */}
+        {/* FORM BUAT PENGUMUMAN */}
         <aside className="rounded-[26px] border border-slate-200 bg-white p-5 shadow-sm md:p-6 xl:sticky xl:top-6">
           <div className="mb-6 flex items-center gap-3 border-b border-slate-100 pb-5">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-[#850024]">
@@ -134,7 +230,6 @@ export default async function PengumumanAdminPage() {
           </div>
 
           <form action={createPengumumanAction} className="space-y-5">
-            {/* JUDUL */}
             <div>
               <label
                 htmlFor="judul"
@@ -154,7 +249,6 @@ export default async function PengumumanAdminPage() {
               />
             </div>
 
-            {/* ISI PENGUMUMAN */}
             <div>
               <label
                 htmlFor="isi"
@@ -186,7 +280,6 @@ export default async function PengumumanAdminPage() {
               </div>
             </div>
 
-            {/* TARGET MENTION */}
             <div>
               <label
                 htmlFor="targetMention"
@@ -209,11 +302,8 @@ export default async function PengumumanAdminPage() {
                   className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-3 pl-11 pr-4 text-sm text-slate-700 outline-none transition focus:border-[#850024] focus:bg-white focus:ring-4 focus:ring-rose-900/5"
                 >
                   <option value="ALL">📢 Semua Teknisi (All Team)</option>
-
                   <option value="CAGES">Divisi Cages</option>
-
                   <option value="VENTILASI">Divisi Ventilasi</option>
-
                   <option value="ELECTRICAL">Divisi Electrical</option>
                 </select>
               </div>
@@ -223,7 +313,6 @@ export default async function PengumumanAdminPage() {
               </p>
             </div>
 
-            {/* INFORMASI */}
             <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-3.5">
               <div className="flex items-start gap-3">
                 <BellRing
@@ -238,7 +327,6 @@ export default async function PengumumanAdminPage() {
               </div>
             </div>
 
-            {/* TOMBOL TERBITKAN */}
             <button
               type="submit"
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#92002b] to-[#570016] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-rose-950/10 transition hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0"
@@ -249,9 +337,7 @@ export default async function PengumumanAdminPage() {
           </form>
         </aside>
 
-        {/* =====================================
-            FEED PENGUMUMAN
-        ===================================== */}
+        {/* FEED PENGUMUMAN */}
         <div className="min-w-0">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -270,10 +356,13 @@ export default async function PengumumanAdminPage() {
             </div>
           </div>
 
-          {/* KOMPONEN FEED */}
+          {/* KOMPONEN FEED DENGAN CURRENT USER ID */}
           <AnnouncementFeed
             announcements={feedData}
+            currentUserId={currentUserId}
             deleteAction={deletePengumumanAction}
+            toggleLikeAction={toggleLikeAction}
+            addCommentAction={addCommentAction}
           />
         </div>
       </section>

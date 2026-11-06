@@ -15,9 +15,24 @@ import {
   ShieldCheck,
   BellRing,
   ThumbsUp,
-  MessageSquare,
   X,
 } from "lucide-react";
+
+interface CommentItem {
+  id: string;
+  isi: string;
+  createdAt: string;
+  user: {
+    id: string;
+    nama: string;
+    role: string;
+  };
+}
+
+interface LikeItem {
+  id: string;
+  userId: string;
+}
 
 interface Announcement {
   id: string;
@@ -25,33 +40,32 @@ interface Announcement {
   isi: string;
   targetMention: string;
   createdAt: string;
-}
-
-interface CommentItem {
-  id: string;
-  name: string;
-  message: string;
-  createdAt: string;
+  likes: LikeItem[];
+  comments: CommentItem[];
 }
 
 interface Props {
   announcements: Announcement[];
+  currentUserId: string;
   technicianName: string;
   technicianDivision: string;
+  toggleLikeAction: (formData: FormData) => void | Promise<void>;
+  addCommentAction: (formData: FormData) => void | Promise<void>;
 }
 
 export default function TechnicianAnnouncementFeed({
   announcements,
+  currentUserId,
   technicianName,
   technicianDivision,
+  toggleLikeAction,
+  addCommentAction,
 }: Props) {
   const [activeTab, setActiveTab] = useState("ALL");
   const [search, setSearch] = useState("");
   const [sortOrder, setSortOrder] = useState("newest");
 
-  const [likedPosts, setLikedPosts] = useState<string[]>([]);
   const [savedPosts, setSavedPosts] = useState<string[]>([]);
-  const [comments, setComments] = useState<Record<string, CommentItem[]>>({});
   const [commentInputs, setCommentInputs] = useState<Record<string, string>>(
     {},
   );
@@ -62,13 +76,16 @@ export default function TechnicianAnnouncementFeed({
 
     if (activeTab === "MENTION") {
       result = result.filter(
-        (item) => item.targetMention === technicianDivision,
+        (item) =>
+          item.targetMention === technicianDivision ||
+          item.targetMention === "ALL",
       );
+    } else if (activeTab === "ANNOUNCEMENT") {
+      result = result.filter((item) => item.targetMention === "ALL");
     }
 
     if (search.trim()) {
       const keyword = search.toLowerCase();
-
       result = result.filter(
         (item) =>
           item.judul.toLowerCase().includes(keyword) ||
@@ -86,14 +103,6 @@ export default function TechnicianAnnouncementFeed({
     return result;
   }, [announcements, activeTab, search, sortOrder, technicianDivision]);
 
-  const toggleLike = (id: string) => {
-    setLikedPosts((previous) =>
-      previous.includes(id)
-        ? previous.filter((item) => item !== id)
-        : [...previous, id],
-    );
-  };
-
   const toggleSave = (id: string) => {
     setSavedPosts((previous) =>
       previous.includes(id)
@@ -107,33 +116,6 @@ export default function TechnicianAnnouncementFeed({
       previous.includes(id)
         ? previous.filter((item) => item !== id)
         : [...previous, id],
-    );
-  };
-
-  const submitComment = (id: string) => {
-    const message = commentInputs[id]?.trim();
-
-    if (!message) return;
-
-    const newComment: CommentItem = {
-      id: `${Date.now()}`,
-      name: technicianName,
-      message,
-      createdAt: new Date().toISOString(),
-    };
-
-    setComments((previous) => ({
-      ...previous,
-      [id]: [...(previous[id] ?? []), newComment],
-    }));
-
-    setCommentInputs((previous) => ({
-      ...previous,
-      [id]: "",
-    }));
-
-    setOpenComments((previous) =>
-      previous.includes(id) ? previous : [...previous, id],
     );
   };
 
@@ -156,7 +138,7 @@ export default function TechnicianAnnouncementFeed({
   };
 
   return (
-    <main className="space-y-6 pb-10">
+    <main className="space-y-6 pb-10 font-sans">
       {/* HERO BANNER */}
       <section className="relative isolate overflow-hidden rounded-[26px] bg-gradient-to-r from-[#39000f] via-[#850024] to-[#480014] px-6 py-8 text-white shadow-xl md:px-9 md:py-10">
         <div className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border-[35px] border-white/[0.05]" />
@@ -306,9 +288,11 @@ export default function TechnicianAnnouncementFeed({
             </div>
           ) : (
             filteredAnnouncements.map((item) => {
-              const isLiked = likedPosts.includes(item.id);
+              // Cek apakah user teknisi yang login sudah melike postingan ini di database
+              const isLiked = item.likes.some(
+                (l) => l.userId === currentUserId,
+              );
               const isSaved = savedPosts.includes(item.id);
-              const postComments = comments[item.id] ?? [];
               const isCommentOpen = openComments.includes(item.id);
 
               return (
@@ -370,15 +354,15 @@ export default function TechnicianAnnouncementFeed({
                   {/* REACTION SUMMARY */}
                   <div className="mx-5 flex items-center justify-between border-b border-slate-100 py-3 text-xs text-slate-400 sm:mx-6">
                     <div className="flex items-center gap-2">
-                      {isLiked && (
+                      {item.likes.length > 0 && (
                         <span className="flex h-5 w-5 items-center justify-center rounded-full bg-rose-100 text-rose-600">
                           <Heart size={12} fill="currentColor" />
                         </span>
                       )}
                       <span>
-                        {isLiked
-                          ? "Kamu menyukai pengumuman ini"
-                          : "Berikan tanggapan pada pengumuman ini"}
+                        {item.likes.length > 0
+                          ? `${item.likes.length} orang menyukai pengumuman ini`
+                          : "Belum ada reaksi"}
                       </span>
                     </div>
 
@@ -386,24 +370,36 @@ export default function TechnicianAnnouncementFeed({
                       onClick={() => toggleComments(item.id)}
                       className="transition hover:text-[#850024]"
                     >
-                      {postComments.length} komentar
+                      {item.comments.length} komentar
                     </button>
                   </div>
 
-                  {/* ACTIONS */}
+                  {/* ACTIONS (LIKE DENGAN SERVER ACTION) */}
                   <div className="mx-5 grid grid-cols-3 border-b border-slate-100 py-1 sm:mx-6">
-                    <button
-                      onClick={() => toggleLike(item.id)}
-                      className={`flex items-center justify-center gap-2 rounded-xl py-3 text-xs font-bold transition hover:bg-rose-50 ${
-                        isLiked ? "text-rose-600" : "text-slate-500"
-                      }`}
-                    >
-                      <Heart
-                        size={18}
-                        fill={isLiked ? "currentColor" : "none"}
+                    <form action={toggleLikeAction} className="flex">
+                      <input
+                        type="hidden"
+                        name="announcementId"
+                        value={item.id}
                       />
-                      Suka
-                    </button>
+                      <input
+                        type="hidden"
+                        name="userId"
+                        value={currentUserId}
+                      />
+                      <button
+                        type="submit"
+                        className={`flex w-full items-center justify-center gap-2 rounded-xl py-3 text-xs font-bold transition hover:bg-rose-50 ${
+                          isLiked ? "text-rose-600" : "text-slate-500"
+                        }`}
+                      >
+                        <Heart
+                          size={18}
+                          fill={isLiked ? "currentColor" : "none"}
+                        />
+                        Suka
+                      </button>
+                    </form>
 
                     <button
                       onClick={() => toggleComments(item.id)}
@@ -426,29 +422,34 @@ export default function TechnicianAnnouncementFeed({
                     </button>
                   </div>
 
-                  {/* COMMENT SECTION */}
+                  {/* COMMENT SECTION (DENGAN SERVER ACTION) */}
                   {isCommentOpen && (
                     <div className="space-y-4 bg-slate-50/70 px-5 py-4 sm:px-6">
-                      {postComments.length > 0 && (
+                      {item.comments.length > 0 && (
                         <div className="space-y-3">
-                          {postComments.map((comment) => (
+                          {item.comments.map((comment) => (
                             <div
                               key={comment.id}
                               className="flex items-start gap-2.5"
                             >
                               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[10px] font-black text-slate-600">
-                                {comment.name
-                                  .split(" ")
-                                  .map((part) => part[0])
-                                  .slice(0, 2)
-                                  .join("")
-                                  .toUpperCase()}
+                                {comment.user.nama
+                                  ? comment.user.nama
+                                      .split(" ")
+                                      .map((part) => part[0])
+                                      .slice(0, 2)
+                                      .join("")
+                                      .toUpperCase()
+                                  : "US"}
                               </div>
 
                               <div className="min-w-0 flex-1 rounded-2xl bg-white px-4 py-3 shadow-sm">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <span className="text-xs font-extrabold text-slate-800">
-                                    {comment.name}
+                                    {comment.user.nama}
+                                    <span className="ml-1 text-[9px] font-normal text-slate-400">
+                                      ({comment.user.role})
+                                    </span>
                                   </span>
                                   <span className="text-[10px] text-slate-400">
                                     {formatDate(comment.createdAt)}
@@ -456,7 +457,7 @@ export default function TechnicianAnnouncementFeed({
                                 </div>
 
                                 <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-600">
-                                  {comment.message}
+                                  {comment.isi}
                                 </p>
                               </div>
                             </div>
@@ -464,8 +465,29 @@ export default function TechnicianAnnouncementFeed({
                         </div>
                       )}
 
-                      {/* INPUT KOMENTAR */}
-                      <div className="flex items-center gap-2">
+                      {/* INPUT KOMENTAR DENGAN SERVER ACTION */}
+                      <form
+                        action={async (formData) => {
+                          await addCommentAction(formData);
+                          // Reset input state lokal untuk card ini
+                          setCommentInputs((previous) => ({
+                            ...previous,
+                            [item.id]: "",
+                          }));
+                        }}
+                        className="flex items-center gap-2 pt-2"
+                      >
+                        <input
+                          type="hidden"
+                          name="announcementId"
+                          value={item.id}
+                        />
+                        <input
+                          type="hidden"
+                          name="userId"
+                          value={currentUserId}
+                        />
+
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#850024] text-[10px] font-black text-white">
                           {technicianName
                             .split(" ")
@@ -477,6 +499,7 @@ export default function TechnicianAnnouncementFeed({
 
                         <div className="flex min-w-0 flex-1 items-center rounded-full border border-slate-200 bg-white px-4 py-1.5 shadow-sm focus-within:border-[#850024] focus-within:ring-2 focus-within:ring-rose-900/10">
                           <input
+                            name="isi"
                             value={commentInputs[item.id] ?? ""}
                             onChange={(e) =>
                               setCommentInputs((previous) => ({
@@ -484,18 +507,14 @@ export default function TechnicianAnnouncementFeed({
                                 [item.id]: e.target.value,
                               }))
                             }
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" && !e.shiftKey) {
-                                e.preventDefault();
-                                submitComment(item.id);
-                              }
-                            }}
                             placeholder="Tulis komentar..."
                             className="min-w-0 flex-1 bg-transparent py-1 text-xs text-slate-700 outline-none placeholder:text-slate-400"
+                            required
                           />
 
                           {commentInputs[item.id] && (
                             <button
+                              type="button"
                               onClick={() =>
                                 setCommentInputs((previous) => ({
                                   ...previous,
@@ -511,14 +530,14 @@ export default function TechnicianAnnouncementFeed({
                         </div>
 
                         <button
-                          onClick={() => submitComment(item.id)}
+                          type="submit"
                           disabled={!commentInputs[item.id]?.trim()}
                           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-[#92002b] to-[#590017] text-white shadow-md transition hover:scale-105 disabled:cursor-not-allowed disabled:opacity-40"
                           aria-label="Kirim komentar"
                         >
                           <Send size={16} />
                         </button>
-                      </div>
+                      </form>
                     </div>
                   )}
                 </article>
