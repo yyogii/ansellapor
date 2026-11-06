@@ -46,6 +46,8 @@ model User {
   password  String
   role      Role     @default(TEKNISI)
   notifications Notification[]
+  announcementLikes    AnnouncementLike[]
+  announcementComments AnnouncementComment[]
   
   // Field khusus Teknisi
   divisi    Divisi?  // ELECTRICAL, CAGES, atau VENTILASI
@@ -232,7 +234,38 @@ model Announcement {
   isi          String
   targetMention String  // "ALL" atau nama divisi
   createdAt    DateTime @default(now())
+
+  likes         AnnouncementLike[]
+  comments      AnnouncementComment[]
 }
+
+
+model AnnouncementLike {
+  id             String       @id @default(uuid())
+  announcementId String
+  userId         String
+  createdAt      DateTime     @default(now())
+
+  announcement  Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+  @@index([announcementId])
+}
+
+model AnnouncementComment {
+  id             String       @id @default(uuid())
+  announcementId String
+  userId         String
+  isi            String       @db.Text
+  createdAt      DateTime     @default(now())
+
+  announcement  Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([announcementId, createdAt])
+}
+
 
 model SopItem {
   id           String   @id @default(uuid())
