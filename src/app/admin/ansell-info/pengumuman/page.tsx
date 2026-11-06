@@ -1,254 +1,282 @@
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
-import Link from "next/link";
 import {
   Megaphone,
   Plus,
-  Trash2,
-  Edit3,
-  Calendar,
   Users,
-  Building2,
   Send,
-  AlertCircle,
+  BellRing,
+  CalendarDays,
 } from "lucide-react";
-import SuccessToast from "@/components/SuccessToast";
+import AnnouncementFeed from "./AnnouncementFeed";
 
-// Server Action untuk Tambah Pengumuman
+const PAGE_PATH = "/admin/ansell-info/pengumuman";
+
+// ===============================
+// SERVER ACTION: TAMBAH PENGUMUMAN
+// ===============================
 async function createPengumumanAction(formData: FormData) {
   "use server";
 
-  const judul = formData.get("judul") as string;
-  const isi = formData.get("isi") as string;
-  const targetMention = formData.get("targetMention") as string; // "ALL" atau nama divisi
+  const judul = String(formData.get("judul") ?? "").trim();
+  const isi = String(formData.get("isi") ?? "").trim();
+  const targetMention = String(formData.get("targetMention") ?? "ALL");
 
-  if (!judul || !isi || !targetMention) return;
+  const allowedTargets = ["ALL", "CAGES", "VENTILASI", "ELECTRICAL"];
+
+  if (!judul || !isi || !allowedTargets.includes(targetMention)) {
+    return;
+  }
 
   await db.announcement.create({
     data: {
       judul,
       isi,
       targetMention,
-      createdAt: new Date(),
     },
   });
 
-  revalidatePath("/admin/ansell-info/pengumuman");
+  revalidatePath(PAGE_PATH);
 }
 
-// Server Action untuk Hapus Pengumuman
+// ===============================
+// SERVER ACTION: HAPUS PENGUMUMAN
+// ===============================
 async function deletePengumumanAction(formData: FormData) {
   "use server";
-  const id = formData.get("id") as string;
+
+  const id = String(formData.get("id") ?? "");
+
   if (!id) return;
 
   await db.announcement.delete({
     where: { id },
   });
 
-  revalidatePath("/admin/ansell-info/pengumuman");
+  revalidatePath(PAGE_PATH);
 }
 
-export default async function PengumumanAdminPage({
-  searchParams,
-}: {
-  searchParams: { success?: string; edit?: string };
-}) {
-  const successMessage = searchParams?.success;
-
-  // Ambil daftar pengumuman diurutkan dari yang terbaru
+// ===============================
+// HALAMAN PENGUMUMAN ADMIN
+// ===============================
+export default async function PengumumanAdminPage() {
+  // Ambil data pengumuman dari database
   const announcements = await db.announcement.findMany({
-    orderBy: { createdAt: "desc" },
+    orderBy: {
+      createdAt: "desc",
+    },
   });
 
-  return (
-    <div className="max-w-7xl mx-auto space-y-8 pb-12 font-sans">
-      {successMessage && (
-        <SuccessToast message={decodeURIComponent(successMessage)} />
-      )}
+  // Format data untuk komponen client
+  const feedData = announcements.map((item) => ({
+    id: item.id,
+    judul: item.judul,
+    isi: item.isi,
+    targetMention: item.targetMention,
+    createdAt: item.createdAt.toISOString(),
+  }));
 
-      {/* HEADER BANNER */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#400010] via-[#800020] to-[#200008] p-8 text-white shadow-xl border border-rose-950/25 flex flex-col md:flex-row md:items-center justify-between gap-6">
+  return (
+    <main className="mx-auto w-full max-w-[1600px] space-y-6 pb-12 font-sans">
+      {/* =====================================
+          HEADER BANNER
+      ===================================== */}
+      <section className="relative isolate overflow-hidden rounded-[28px] border border-rose-950/20 bg-gradient-to-r from-[#35000e] via-[#850024] to-[#3b0010] px-6 py-8 text-white shadow-xl md:px-9 md:py-10">
+        <div className="absolute -right-12 -top-24 h-72 w-72 rounded-full border-[35px] border-white/[0.04]" />
+
+        <div className="absolute -bottom-32 right-1/3 h-64 w-64 rounded-full border-[30px] border-white/[0.04]" />
+
         <div className="relative z-10 flex items-center gap-5">
-          <div className="p-3.5 rounded-2xl bg-[#800020]/30 border border-rose-500/30 text-rose-400 backdrop-blur-md shadow-inner">
-            <Megaphone className="h-6 w-6" />
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-rose-300/20 bg-white/10 text-rose-200 shadow-inner backdrop-blur">
+            <Megaphone size={32} />
           </div>
-          <div className="space-y-1">
-            <span className="inline-flex items-center gap-2 rounded-full bg-rose-950/60 px-3.5 py-1 text-xs font-semibold text-rose-300 border border-rose-900/50 shadow-xs">
-              <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+
+          <div className="min-w-0">
+            <span className="mb-2 inline-flex items-center gap-2 rounded-full border border-rose-300/20 bg-black/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-rose-200">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />
               Ansell Info Hub
             </span>
-            <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-white">
+
+            <h1 className="text-2xl font-extrabold tracking-tight md:text-3xl">
               Pengumuman & Mention Tim
             </h1>
-            <p className="text-slate-300 text-xs md:text-sm font-medium leading-relaxed">
-              Buat dan kelola siaran informasi atau instruksi penting untuk
-              teknisi lapangan.
+
+            <p className="mt-1 max-w-2xl text-sm leading-relaxed text-rose-100/80">
+              Informasi penting, pengumuman terbaru, dan mention untuk seluruh
+              teknisi ANSELLAPOR.
             </p>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* GRID UTAMA: FORM TAMBAH & LIST PENGUMUMAN */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
-        {/* KOLOM KIRI: FORM TAMBAH PENGUMUMAN */}
-        <div className="bg-white p-6 md:p-7 rounded-3xl border border-gray-200/80 shadow-xs space-y-6 lg:sticky lg:top-8">
-          <div className="flex items-center gap-3 pb-4 border-b border-gray-100 text-[#800020]">
-            <div className="p-2.5 bg-rose-50 rounded-2xl border border-rose-100 text-[#800020]">
-              <Plus className="h-4 w-4" />
+      {/* =====================================
+          GRID UTAMA
+      ===================================== */}
+      <section className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[390px_minmax(0,1fr)]">
+        {/* =====================================
+            FORM BUAT PENGUMUMAN
+        ===================================== */}
+        <aside className="rounded-[26px] border border-slate-200 bg-white p-5 shadow-sm md:p-6 xl:sticky xl:top-6">
+          <div className="mb-6 flex items-center gap-3 border-b border-slate-100 pb-5">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-[#850024]">
+              <Plus size={23} />
             </div>
+
             <div>
-              <h2 className="text-xs font-extrabold uppercase tracking-wider text-gray-900">
+              <h2 className="text-base font-extrabold text-slate-900">
                 Buat Pengumuman Baru
               </h2>
-              <p className="text-xs text-gray-400 font-medium">
-                Pilih target mention penerima pesan.
+
+              <p className="mt-0.5 text-xs text-slate-400">
+                Bagikan informasi penting untuk tim teknisi
               </p>
             </div>
           </div>
 
-          <form action={createPengumumanAction} className="space-y-4">
+          <form action={createPengumumanAction} className="space-y-5">
+            {/* JUDUL */}
             <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                Judul Pengumuman <span className="text-[#800020]">*</span>
+              <label
+                htmlFor="judul"
+                className="mb-2 block text-sm font-bold text-slate-700"
+              >
+                Judul Pengumuman <span className="text-rose-600">*</span>
               </label>
+
               <input
+                id="judul"
                 type="text"
                 name="judul"
                 required
-                placeholder="Cth: Maintenance Server & K3 Minggu Ini"
-                className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 px-4 py-3 text-xs text-gray-900 focus:bg-white focus:ring-2 focus:ring-[#800020] focus:border-transparent outline-none font-medium transition-all"
+                maxLength={120}
+                placeholder="Masukkan judul pengumuman..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#850024] focus:bg-white focus:ring-4 focus:ring-rose-900/5"
               />
             </div>
 
+            {/* ISI PENGUMUMAN */}
             <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                Target Mention (Penerima){" "}
-                <span className="text-[#800020]">*</span>
-              </label>
-              <select
-                name="targetMention"
-                required
-                defaultValue="ALL"
-                className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 px-4 py-3 text-xs text-gray-900 focus:bg-white focus:ring-2 focus:ring-[#800020] focus:border-transparent outline-none font-medium transition-all"
+              <label
+                htmlFor="isi"
+                className="mb-2 block text-sm font-bold text-slate-700"
               >
-                <option value="ALL">📢 Semua Teknisi (All Team)</option>
-                <option value="CAGES">⚙️ Divisi Cages</option>
-                <option value="VENTILASI">💨 Divisi Ventilasi</option>
-                <option value="ELECTRICAL">⚡ Divisi Electrical</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                Isi Pengumuman / Pesan <span className="text-[#800020]">*</span>
+                Isi Pengumuman <span className="text-rose-600">*</span>
               </label>
-              <textarea
-                name="isi"
-                required
-                rows={4}
-                placeholder="Tuliskan detail instruksi atau informasi penting di sini..."
-                className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 px-4 py-3 text-xs text-gray-900 focus:bg-white focus:ring-2 focus:ring-[#800020] focus:border-transparent outline-none font-medium transition-all resize-none"
-              ></textarea>
+
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white transition focus-within:border-[#850024] focus-within:ring-4 focus-within:ring-rose-900/5">
+                <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50 px-4 py-2.5">
+                  <span className="text-xs font-bold text-slate-500">
+                    Pesan untuk tim
+                  </span>
+
+                  <span className="ml-auto text-[10px] text-slate-400">
+                    ANSELLAPOR
+                  </span>
+                </div>
+
+                <textarea
+                  id="isi"
+                  name="isi"
+                  required
+                  rows={7}
+                  maxLength={5000}
+                  placeholder="Tuliskan informasi, instruksi, atau pengumuman untuk teknisi..."
+                  className="w-full resize-y border-0 bg-white px-4 py-4 text-sm leading-relaxed text-slate-700 outline-none placeholder:text-slate-400 focus:ring-0"
+                />
+              </div>
             </div>
 
+            {/* TARGET MENTION */}
+            <div>
+              <label
+                htmlFor="targetMention"
+                className="mb-2 block text-sm font-bold text-slate-700"
+              >
+                Target Mention
+              </label>
+
+              <div className="relative">
+                <Users
+                  size={17}
+                  className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#850024]"
+                />
+
+                <select
+                  id="targetMention"
+                  name="targetMention"
+                  defaultValue="ALL"
+                  required
+                  className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/70 py-3 pl-11 pr-4 text-sm text-slate-700 outline-none transition focus:border-[#850024] focus:bg-white focus:ring-4 focus:ring-rose-900/5"
+                >
+                  <option value="ALL">📢 Semua Teknisi (All Team)</option>
+
+                  <option value="CAGES">Divisi Cages</option>
+
+                  <option value="VENTILASI">Divisi Ventilasi</option>
+
+                  <option value="ELECTRICAL">Divisi Electrical</option>
+                </select>
+              </div>
+
+              <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+                Pilih tim penerima informasi pengumuman.
+              </p>
+            </div>
+
+            {/* INFORMASI */}
+            <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-3.5">
+              <div className="flex items-start gap-3">
+                <BellRing
+                  size={18}
+                  className="mt-0.5 shrink-0 text-[#850024]"
+                />
+
+                <p className="text-xs leading-relaxed text-slate-600">
+                  Pengumuman akan disimpan ke database dan ditampilkan pada feed
+                  setelah diterbitkan.
+                </p>
+              </div>
+            </div>
+
+            {/* TOMBOL TERBITKAN */}
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#800020] to-[#500010] hover:opacity-95 text-white text-xs font-bold px-6 py-3.5 rounded-2xl transition-all shadow-md active:scale-98"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#92002b] to-[#570016] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-rose-950/10 transition hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0"
             >
-              <Send className="h-4 w-4" /> Terbitkan Pengumuman
+              <Send size={17} />
+              Terbitkan Pengumuman
             </button>
           </form>
-        </div>
+        </aside>
 
-        {/* KOLOM KANAN: CARD LIST PENGUMUMAN BERURUT */}
-        <div className="lg:col-span-2 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-extrabold uppercase tracking-wider text-gray-800">
-              Riwayat Pengumuman ({announcements.length})
-            </h2>
-            <span className="text-[11px] text-gray-400 font-medium">
-              Urutan berdasarkan postingan terbaru
-            </span>
+        {/* =====================================
+            FEED PENGUMUMAN
+        ===================================== */}
+        <div className="min-w-0">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-900">
+                Feed Pengumuman
+              </h2>
+
+              <p className="mt-1 text-xs text-slate-400">
+                Informasi dan aktivitas terbaru tim ANSELLAPOR
+              </p>
+            </div>
+
+            <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-500 shadow-sm">
+              <CalendarDays size={14} className="text-[#850024]" />
+              {announcements.length} Postingan
+            </div>
           </div>
 
-          {announcements.length === 0 ? (
-            <div className="bg-white rounded-3xl border border-gray-200 p-12 text-center space-y-3">
-              <div className="w-12 h-12 bg-rose-50 text-[#800020] rounded-2xl flex items-center justify-center mx-auto border border-rose-100">
-                <AlertCircle className="h-6 w-6" />
-              </div>
-              <p className="text-xs font-bold text-gray-700">
-                Belum ada pengumuman diterbitkan
-              </p>
-              <p className="text-[11px] text-gray-400">
-                Gunakan form di samping untuk membuat siaran informasi baru.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {announcements.map((item) => (
-                <div
-                  key={item.id}
-                  className="bg-white p-6 rounded-3xl border border-gray-200/80 shadow-xs hover:border-rose-300 transition-all space-y-4 relative group"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-extrabold tracking-wide uppercase ${
-                            item.targetMention === "ALL"
-                              ? "bg-purple-50 text-purple-700 border border-purple-100"
-                              : "bg-blue-50 text-blue-700 border border-blue-100"
-                          }`}
-                        >
-                          {item.targetMention === "ALL" ? (
-                            <Users className="h-3 w-3" />
-                          ) : (
-                            <Building2 className="h-3 w-3" />
-                          )}
-                          Mention: {item.targetMention}
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-400">
-                          <Calendar className="h-3 w-3" />
-                          {new Date(item.createdAt).toLocaleDateString(
-                            "id-ID",
-                            {
-                              day: "numeric",
-                              month: "short",
-                              year: "numeric",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            },
-                          )}
-                        </span>
-                      </div>
-                      <h3 className="text-base font-extrabold text-gray-900 tracking-tight">
-                        {item.judul}
-                      </h3>
-                    </div>
-
-                    {/* TOMBOL HAPUS */}
-                    <form action={deletePengumumanAction}>
-                      <input type="hidden" name="id" value={item.id} />
-                      <button
-                        type="submit"
-                        title="Hapus Pengumuman"
-                        className="p-2 rounded-xl bg-gray-50 text-gray-400 hover:bg-rose-50 hover:text-[#800020] transition-all border border-gray-100"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </form>
-                  </div>
-
-                  <p className="text-xs text-gray-600 font-medium leading-relaxed whitespace-pre-line bg-gray-50/50 p-4 rounded-2xl border border-gray-100">
-                    {item.isi}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
+          {/* KOMPONEN FEED */}
+          <AnnouncementFeed
+            announcements={feedData}
+            deleteAction={deletePengumumanAction}
+          />
         </div>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }
