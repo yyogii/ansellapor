@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
-import { submitBarangKurang } from "./actions"; // <-- Pastikan ini menunjuk ke ./actions
+import { submitBarangKurang, updateBarangStatus } from "./actions"; // <-- Menambahkan updateBarangStatus
 import BarangKurangClient from "./BarangKurangClient";
 
 export default async function BarangKurangPage() {
@@ -35,6 +35,7 @@ export default async function BarangKurangPage() {
       listProject={listProject}
       listBarang={listBarang}
       submitAction={submitBarangKurang}
+      updateStatusAction={updateBarangStatus}
     />
   );
 }

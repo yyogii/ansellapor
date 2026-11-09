@@ -90,7 +90,7 @@ export default function SidebarTeknisi({ session }: { session: any }) {
             {(!isCollapsed || isMobileOpen) && (
               <div className="min-w-0">
                 <h1 className="whitespace-nowrap text-[16px] font-black tracking-[-0.04em] text-white">
-                  ANSEL<span className="text-[#B00035]">LAPOR</span>
+                  ANSELLAPOR
                 </h1>
                 <p className="text-[8px] font-bold uppercase tracking-[0.2em] text-slate-500">
                   Technician Portal

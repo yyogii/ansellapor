@@ -6,6 +6,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { notifyAllAdmins } from "@/lib/notification";
 
+const ADMIN_PAGE_PATH = "/admin/barang";
+const TEKNISI_PAGE_PATH = "/dashboard/barang";
+
+// ==========================================
+// SERVER ACTION: SUBMIT BARANG KURANG (TEKNISI)
+// ==========================================
 export async function submitBarangKurang(formData: FormData) {
   try {
     const session = await getSession();
@@ -39,7 +45,7 @@ export async function submitBarangKurang(formData: FormData) {
     const projectId = formData.get("projectId") as string;
     const namaBarang = formData.get("namaBarang") as string;
     const jumlahStr = formData.get("jumlah") as string;
-    const satuan = (formData.get("satuan") as string) || "PCS"; // Menangkap input satuan baru
+    const satuan = (formData.get("satuan") as string) || "PCS";
     const fotoLampiran = (formData.get("fotoLampiran") as string) || null;
 
     if (!projectId || !namaBarang || !jumlahStr) {
@@ -59,7 +65,7 @@ export async function submitBarangKurang(formData: FormData) {
 
     const divisiBarang = user.divisi || "ELECTRICAL";
 
-    // Simpan ke database menggunakan Prisma
+    // Simpan ke database menggunakan Prisma (Status awal sesuai alur: "Kekurangan Barang")
     await db.laporanBarang.create({
       data: {
         projectId,
@@ -67,10 +73,9 @@ export async function submitBarangKurang(formData: FormData) {
         namaBarang,
         divisi: divisiBarang,
         jumlah,
-        // Jika schema prisma Anda memiliki kolom 'satuan', aktifkan baris bawah ini:
-        // satuan,
+        satuan, // Pastikan kolom satuan sudah ada di schema Prisma Anda
         fotoLampiran,
-        status: "KURANG",
+        status: "Kekurangan Barang",
       },
     });
 
@@ -78,13 +83,14 @@ export async function submitBarangKurang(formData: FormData) {
       await notifyAllAdmins({
         title: "Pengajuan Barang Kurang Baru",
         message: `Teknisi mengajukan kekurangan barang "${namaBarang}" (Jumlah: ${jumlah} ${satuan}) untuk project terkait.`,
-        link: "/admin/barang",
+        link: ADMIN_PAGE_PATH,
       });
     } catch (notifError) {
       console.error("Gagal mengirim notifikasi admin:", notifError);
     }
 
-    revalidatePath("/dashboard/barang");
+    revalidatePath(TEKNISI_PAGE_PATH);
+    revalidatePath(ADMIN_PAGE_PATH);
     revalidatePath("/dashboard");
 
     return { success: true };
@@ -94,6 +100,62 @@ export async function submitBarangKurang(formData: FormData) {
       success: false,
       error:
         error.message || "Terjadi kesalahan saat mengajukan barang kurang.",
+    };
+  }
+}
+
+// ==========================================
+// SERVER ACTION: UPDATE STATUS BARANG (ADMIN)
+// ==========================================
+export async function updateBarangStatus(formData: FormData) {
+  try {
+    const session = await getSession();
+    if (!session) {
+      return { success: false, error: "Unauthorized: Sesi login tidak valid." };
+    }
+
+    const sessionData = session as any;
+    const userRole = sessionData.role;
+
+    // Validasi hak akses admin
+    if (userRole !== "ADMIN" && userRole !== "SUPERADMIN") {
+      return {
+        success: false,
+        error: "Akses ditolak. Hanya admin yang dapat mengubah status.",
+      };
+    }
+
+    const id = formData.get("id") as string;
+    const status = formData.get("status") as string;
+    const catatanAdmin = (formData.get("catatanAdmin") as string) || null;
+
+    if (!id || !status) {
+      return {
+        success: false,
+        error: "ID Laporan dan Status baru wajib diisi!",
+      };
+    }
+
+    // Update status di database menggunakan Prisma
+    await db.laporanBarang.update({
+      where: { id },
+      data: {
+        status,
+        catatanAdmin,
+      },
+    });
+
+    // Revalidate cache agar halaman admin dan teknisi langsung ter-update
+    revalidatePath(ADMIN_PAGE_PATH);
+    revalidatePath(TEKNISI_PAGE_PATH);
+
+    return { success: true };
+  } catch (error: any) {
+    console.error("Gagal memperbarui status barang:", error);
+    return {
+      success: false,
+      error:
+        error.message || "Terjadi kesalahan saat memperbarui status barang.",
     };
   }
 }
