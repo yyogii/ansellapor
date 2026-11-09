@@ -73,7 +73,7 @@ export async function submitBarangKurang(formData: FormData) {
         namaBarang,
         divisi: divisiBarang,
         jumlah,
-        satuan, // Pastikan kolom satuan sudah ada di schema Prisma Anda
+        satuan,
         fotoLampiran,
         status: "Kekurangan Barang",
       },

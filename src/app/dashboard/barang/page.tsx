@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
-import { submitBarangKurang, updateBarangStatus } from "./actions"; // <-- Menambahkan updateBarangStatus
+import { submitBarangKurang, updateBarangStatus } from "./actions";
 import BarangKurangClient from "./BarangKurangClient";
 
 export default async function BarangKurangPage() {
