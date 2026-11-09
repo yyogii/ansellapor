@@ -17,7 +17,7 @@ import {
   Truck,
   Send,
   AlertCircle,
-  FileText,
+  ChevronDown,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import SuccessModal from "@/components/SuccessModal";
@@ -29,6 +29,7 @@ interface BarangItem {
   jumlah: number;
   satuan?: string;
   status: string;
+  alasan?: string | null;
   fotoLampiran?: string | null;
   catatanAdmin?: string | null;
   project?: {
@@ -67,7 +68,7 @@ export default function BarangKurangClient({
 
   const safeListBarang = Array.isArray(listBarang) ? listBarang : [];
 
-  // Filter data berdasarkan project dan keyword pencarian
+  // Filter data berdasarkan project dan pencarian
   const filteredData = safeListBarang.filter((item) => {
     const matchProject =
       selectedProjectFilter === "ALL" ||
@@ -79,22 +80,42 @@ export default function BarangKurangClient({
     return matchProject && matchSearch;
   });
 
-  // Hitung Statistik Ringkasan
+  // Statistik Ringkasan Atas
   const totalPengajuan = safeListBarang.length;
-  const dalamProses = safeListBarang.filter(
+  const dalamProsesCount = safeListBarang.filter(
     (i) =>
+      i.status === "Kekurangan Barang" ||
       i.status === "Sedang Proses" ||
       i.status === "Proses Pembelian Tokopedia" ||
       i.status === "Sudah ada digudang, proses persiapan" ||
       i.status === "Sedang Proses S3, Form Barang Sudah Ke Purchasing",
   ).length;
-  const dalamPengiriman = safeListBarang.filter(
+  const dalamPengirimanCount = safeListBarang.filter(
     (i) =>
       i.status === "Proses Kirim By Air" || i.status === "Kerusakan Barang",
   ).length;
-  const sudahDiterima = safeListBarang.filter(
+  const sudahDiterimaCount = safeListBarang.filter(
     (i) => i.status === "Sudah dilokasi",
   ).length;
+
+  // Klasifikasi Grup Status untuk Tampilan ala Mockup
+  const permintaanDiterima = filteredData.filter(
+    (i) => i.status === "Kekurangan Barang" || !i.status,
+  );
+  const sedangProsesList = filteredData.filter(
+    (i) =>
+      i.status === "Sedang Proses" ||
+      i.status === "Proses Pembelian Tokopedia" ||
+      i.status === "Sudah ada digudang, proses persiapan" ||
+      i.status === "Sedang Proses S3, Form Barang Sudah Ke Purchasing",
+  );
+  const dalamPengirimanList = filteredData.filter(
+    (i) =>
+      i.status === "Proses Kirim By Air" || i.status === "Kerusakan Barang",
+  );
+  const sudahDiterimaList = filteredData.filter(
+    (i) => i.status === "Sudah dilokasi",
+  );
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -121,51 +142,9 @@ export default function BarangKurangClient({
     }
   };
 
-  // Helper untuk menentukan warna & ikon badge status alur
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case "Sudah dilokasi":
-        return {
-          bg: "bg-emerald-50 text-emerald-700 border-emerald-200",
-          icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />,
-          label: "Sudah Diterima (Dilokasi)",
-        };
-      case "Proses Kirim By Air":
-        return {
-          bg: "bg-sky-50 text-sky-700 border-sky-200",
-          icon: <Truck className="w-3.5 h-3.5 text-sky-600" />,
-          label: "Proses Kirim By Air",
-        };
-      case "Proses Pembelian Tokopedia":
-        return {
-          bg: "bg-orange-50 text-orange-700 border-orange-200",
-          icon: <Clock className="w-3.5 h-3.5 text-orange-600" />,
-          label: "Pembelian Tokopedia",
-        };
-      case "Sudah ada digudang, proses persiapan":
-        return {
-          bg: "bg-indigo-50 text-indigo-700 border-indigo-200",
-          icon: <Package className="w-3.5 h-3.5 text-indigo-600" />,
-          label: "Persiapan Gudang",
-        };
-      case "Kerusakan Barang":
-        return {
-          bg: "bg-red-50 text-red-700 border-red-200",
-          icon: <AlertCircle className="w-3.5 h-3.5 text-red-600" />,
-          label: "Kendala / Kerusakan",
-        };
-      default:
-        return {
-          bg: "bg-amber-50 text-amber-700 border-amber-200",
-          icon: <Clock className="w-3.5 h-3.5 text-amber-600" />,
-          label: status || "Kekurangan Barang",
-        };
-    }
-  };
-
   return (
-    <div className="space-y-8 max-w-7xl mx-auto pb-16 px-4 sm:px-6 overflow-x-hidden w-full">
-      {/* ================= BANNER HEADER ================= */}
+    <div className="space-y-8 max-w-7xl mx-auto pb-16 px-4 sm:px-6 overflow-x-hidden w-full font-sans">
+      {/* ================= HEADER BANNER MAROON ================= */}
       <div className="group relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#800020] via-[#6e001b] to-[#4a0013] p-6 sm:p-8 text-white shadow-[0_20px_50px_rgba(128,0,32,0.25)] border border-rose-500/20">
         <div
           className="absolute inset-0 opacity-15 pointer-events-none mix-blend-overlay"
@@ -188,11 +167,11 @@ export default function BarangKurangClient({
                 Pelacakan Barang
               </div>
               <h1 className="text-xl sm:text-3xl font-black tracking-tight text-white truncate">
-                Pengajuan & Pelacakan Material
+                Barang Kurang
               </h1>
               <p className="text-xs sm:text-sm text-rose-100/90 mt-1 font-medium">
-                Ajukan dan pantau progres pengadaan serta pengiriman material
-                project secara real-time.
+                Ajukan dan pantau kebutuhan material project Anda secara
+                real-time.
               </p>
             </div>
           </div>
@@ -204,9 +183,9 @@ export default function BarangKurangClient({
         </div>
       </div>
 
-      {/* ================= STATISTIK CARDS ================= */}
+      {/* ================= STATISTIK CARDS ATAS ================= */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm flex items-center gap-4">
+        <div className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm flex items-center gap-4 hover:shadow-md transition">
           <div className="w-12 h-12 rounded-2xl bg-rose-50 text-[#800020] flex items-center justify-center font-bold shrink-0 border border-rose-100">
             <Package className="w-6 h-6" />
           </div>
@@ -220,7 +199,7 @@ export default function BarangKurangClient({
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm flex items-center gap-4">
+        <div className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm flex items-center gap-4 hover:shadow-md transition">
           <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold shrink-0 border border-amber-100">
             <Clock className="w-6 h-6" />
           </div>
@@ -229,12 +208,12 @@ export default function BarangKurangClient({
               Dalam Proses
             </p>
             <h3 className="text-xl font-black text-gray-900 mt-0.5">
-              {dalamProses}
+              {dalamProsesCount}
             </h3>
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm flex items-center gap-4">
+        <div className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm flex items-center gap-4 hover:shadow-md transition">
           <div className="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center font-bold shrink-0 border border-sky-100">
             <Truck className="w-6 h-6" />
           </div>
@@ -243,12 +222,12 @@ export default function BarangKurangClient({
               Dalam Pengiriman
             </p>
             <h3 className="text-xl font-black text-gray-900 mt-0.5">
-              {dalamPengiriman}
+              {dalamPengirimanCount}
             </h3>
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm flex items-center gap-4">
+        <div className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm flex items-center gap-4 hover:shadow-md transition">
           <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold shrink-0 border border-emerald-100">
             <CheckCircle2 className="w-6 h-6" />
           </div>
@@ -257,15 +236,15 @@ export default function BarangKurangClient({
               Sudah Diterima
             </p>
             <h3 className="text-xl font-black text-gray-900 mt-0.5">
-              {sudahDiterima}
+              {sudahDiterimaCount}
             </h3>
           </div>
         </div>
       </div>
 
-      {/* ================= GRID UTAMA: FORM & TRACKING LIST ================= */}
+      {/* ================= GRID UTAMA (FORM KIRI & TRACKING KANAN) ================= */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 w-full">
-        {/* Kolom Kiri: Form Input Pengajuan Barang Baru */}
+        {/* KOLOM KIRI: FORM AJUKAN BARANG BARU */}
         <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-6 lg:col-span-5 h-fit">
           <div className="border-b border-gray-100 pb-4">
             <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-800 flex items-center gap-2">
@@ -273,7 +252,7 @@ export default function BarangKurangClient({
               Baru
             </h2>
             <p className="text-[11px] text-gray-400 mt-1">
-              Lengkapi form berikut untuk mengajukan kebutuhan material.
+              Lengkapi form berikut untuk mengajukan kebutuhan barang.
             </p>
           </div>
 
@@ -285,7 +264,7 @@ export default function BarangKurangClient({
               <select
                 name="projectId"
                 required
-                className="w-full bg-gray-50/70 border border-gray-200 rounded-2xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition cursor-pointer"
+                className="w-full bg-gray-50/70 border border-gray-200 rounded-2xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition cursor-pointer font-bold"
               >
                 <option value="">-- Pilih Project --</option>
                 {(listProject || []).map((proj) => (
@@ -345,20 +324,38 @@ export default function BarangKurangClient({
 
             <div>
               <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                URL Foto Lampiran (Opsional)
+                Keterangan (Opsional)
               </label>
-              <input
-                type="url"
-                name="fotoLampiran"
-                placeholder="https://example.com/foto.jpg"
-                className="w-full bg-gray-50/70 border border-gray-200 rounded-2xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition"
+              <textarea
+                name="alasan"
+                rows={2}
+                placeholder="Tambahkan keterangan jika diperlukan..."
+                className="w-full bg-gray-50/70 border border-gray-200 rounded-2xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition resize-none"
               />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                Lampiran Foto (Opsional)
+              </label>
+              <div className="border-2 border-dashed border-gray-200 rounded-2xl p-4 text-center bg-gray-50/50 hover:bg-gray-50 transition">
+                <input
+                  type="url"
+                  name="fotoLampiran"
+                  placeholder="Masukkan URL Foto / Bukti (Opsional)"
+                  className="w-full bg-transparent text-xs text-center text-gray-700 focus:outline-none"
+                />
+                <p className="text-[10px] text-gray-400 mt-1">
+                  PNG, JPG, atau PDF (maks. 5MB)
+                </p>
+              </div>
             </div>
 
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full bg-[#800020] hover:bg-[#6a001b] text-white font-black py-3.5 rounded-2xl text-xs transition-all shadow-lg shadow-[#800020]/25 hover:shadow-xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 mt-2 active:scale-95"
+              style={{ backgroundColor: "#800020" }}
+              className="w-full hover:opacity-95 text-white font-black py-3.5 rounded-2xl text-xs transition-all shadow-lg shadow-[#800020]/25 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 mt-2 active:scale-95"
             >
               <Send className="w-4 h-4" />
               {isLoading ? "Mengirim Pengajuan..." : "Kirim Pengajuan"}
@@ -366,33 +363,40 @@ export default function BarangKurangClient({
           </form>
         </div>
 
-        {/* Kolom Kanan: Tracking Pengajuan Barang */}
+        {/* KOLOM KANAN: TRACKING PENGAJUAN BARANG (GAYA MOCKUP 1 & 2) */}
         <div className="lg:col-span-7 bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-6 h-fit">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-gray-100 pb-4">
-            <div>
-              <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-800 flex items-center gap-2">
-                <Truck className="w-4 h-4 text-[#800020]" /> Tracking Pengajuan
-                Barang
-              </h2>
-              <p className="text-[11px] text-gray-400 mt-0.5">
-                Pantau progres pengadaan dan pengiriman barang Anda.
-              </p>
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 bg-rose-50 text-[#800020] rounded-xl border border-rose-100">
+                <Truck className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-gray-800">
+                  Tracking Pengajuan Barang
+                </h2>
+                <p className="text-[11px] text-gray-400">
+                  Pantau progres pengadaan dan pengiriman barang Anda.
+                </p>
+              </div>
             </div>
 
-            {/* Filter Project & Search */}
+            {/* DROPDOWN FILTER & SEARCH INTERAKTIF */}
             <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-              <select
-                value={selectedProjectFilter}
-                onChange={(e) => setSelectedProjectFilter(e.target.value)}
-                className="bg-gray-50/70 text-xs text-gray-800 px-3 py-2 rounded-2xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 font-bold cursor-pointer"
-              >
-                <option value="ALL">Semua Project</option>
-                {(listProject || []).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.nama}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  value={selectedProjectFilter}
+                  onChange={(e) => setSelectedProjectFilter(e.target.value)}
+                  className="w-full sm:w-auto bg-white text-xs text-gray-800 px-4 py-2.5 pr-8 rounded-2xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 font-bold cursor-pointer shadow-sm appearance-none"
+                >
+                  <option value="ALL">Semua Project</option>
+                  {(listProject || []).map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.nama}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none" />
+              </div>
 
               <div className="relative w-full sm:w-48">
                 <input
@@ -400,14 +404,15 @@ export default function BarangKurangClient({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Cari barang..."
-                  className="w-full bg-gray-50/70 text-xs text-gray-800 px-4 py-2 pl-9 rounded-2xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 transition"
+                  className="w-full bg-gray-50/70 text-xs text-gray-800 px-4 py-2.5 pl-9 rounded-2xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 transition"
                 />
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
               </div>
             </div>
           </div>
 
-          <div className="space-y-4">
+          {/* CONTAINER KELOMPOK STATUS */}
+          <div className="space-y-6">
             {filteredData.length === 0 ? (
               <div className="p-12 text-center border-2 border-dashed border-gray-200 rounded-3xl space-y-3 bg-gray-50/50">
                 <div className="w-12 h-12 bg-rose-50 text-[#800020] rounded-2xl flex items-center justify-center mx-auto shadow-inner border border-rose-100">
@@ -422,62 +427,259 @@ export default function BarangKurangClient({
                 </p>
               </div>
             ) : (
-              filteredData.map((item) => {
-                const badge = getStatusBadge(item.status);
-                const tanggalFormatted = item?.tanggalPengajuan
-                  ? new Date(item.tanggalPengajuan).toLocaleDateString(
-                      "id-ID",
-                      {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      },
-                    )
-                  : "-";
-
-                return (
-                  <div
-                    key={item.id}
-                    className="bg-gray-50/80 p-4 rounded-2xl border border-gray-100 hover:border-gray-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-all"
-                  >
-                    <div className="space-y-1 min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[10px] font-black text-[#800020] bg-rose-50 border border-rose-100 px-2.5 py-0.5 rounded-lg">
-                          {item.project?.nama || "Project"}
-                        </span>
-                        <span className="text-[11px] text-gray-400 flex items-center gap-1">
-                          <Calendar className="w-3 h-3" /> {tanggalFormatted}
-                        </span>
+              <>
+                {/* 1. KELOMPOK PERMINTAAN DITERIMA / KEKURANGAN BARANG */}
+                {permintaanDiterima.length > 0 && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between bg-emerald-50/60 border border-emerald-100 px-4 py-2.5 rounded-2xl">
+                      <div className="flex items-center gap-2 text-emerald-800 font-black text-xs">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        <span>Permintaan Barang Diterima</span>
                       </div>
-                      <h3 className="text-xs sm:text-sm font-black text-gray-900 truncate">
-                        {item.namaBarang}
-                      </h3>
-                      <p className="text-xs text-gray-500 font-semibold">
-                        Jumlah:{" "}
-                        <span className="text-gray-800 font-extrabold">
-                          {item.jumlah} {item.satuan || "PCS"}
-                        </span>
-                      </p>
+                      <span className="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
+                        {permintaanDiterima.length} Barang
+                      </span>
                     </div>
 
-                    <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-200/60 shrink-0">
-                      <span
-                        className={`inline-flex items-center gap-1.5 text-[11px] font-black px-3 py-1.5 rounded-xl border shadow-sm ${badge.bg}`}
-                      >
-                        {badge.icon}
-                        <span className="truncate">{badge.label}</span>
-                      </span>
+                    <div className="space-y-2.5 pl-1">
+                      {permintaanDiterima.map((item) => (
+                        <div
+                          key={item.id}
+                          className="bg-white p-4 rounded-2xl border border-gray-100 hover:border-gray-200 shadow-sm flex items-center justify-between gap-4 transition"
+                        >
+                          <div className="space-y-1 min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[10px] font-black text-[#800020] bg-rose-50 border border-rose-100 px-2.5 py-0.5 rounded-lg">
+                                {item.project?.nama || "Project"}
+                              </span>
+                              <span className="text-[10px] text-gray-400 flex items-center gap-1 font-semibold">
+                                <Calendar className="w-3 h-3" />
+                                {new Date(
+                                  item.tanggalPengajuan,
+                                ).toLocaleDateString("id-ID", {
+                                  day: "numeric",
+                                  month: "short",
+                                  year: "numeric",
+                                })}
+                              </span>
+                            </div>
+                            <h4 className="text-xs sm:text-sm font-black text-gray-900 truncate">
+                              {item.namaBarang}
+                            </h4>
+                            <p className="text-[11px] text-gray-500 font-semibold">
+                              Jumlah:{" "}
+                              <span className="text-gray-800 font-extrabold">
+                                {item.jumlah} {item.satuan || "PCS"}
+                              </span>
+                            </p>
+                          </div>
 
-                      <button
-                        onClick={() => setSelectedBarang(item)}
-                        className="px-3 py-2 bg-white border border-gray-200 hover:bg-[#800020] hover:text-white hover:border-[#800020] text-gray-700 rounded-xl text-xs font-black transition-all flex items-center gap-1 shrink-0 shadow-sm cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5" /> Detail
-                      </button>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-amber-50 text-amber-700 border border-amber-200">
+                              {item.status || "Kekurangan Barang"}
+                            </span>
+                            <button
+                              onClick={() => setSelectedBarang(item)}
+                              className="px-3 py-2 bg-gray-50 hover:bg-[#800020] hover:text-white border border-gray-200 text-gray-700 rounded-xl text-xs font-black transition flex items-center gap-1 cursor-pointer shadow-sm"
+                            >
+                              <Eye className="w-3.5 h-3.5" /> Detail
+                            </button>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </div>
-                );
-              })
+                )}
+
+                {/* 2. KELOMPOK SEDANG PROSES */}
+                {sedangProsesList.length > 0 && (
+                  <div className="space-y-3 pt-2">
+                    <div className="flex items-center justify-between bg-amber-50/60 border border-amber-100 px-4 py-2.5 rounded-2xl">
+                      <div className="flex items-center gap-2 text-amber-800 font-black text-xs">
+                        <Clock className="w-4 h-4 text-amber-600" />
+                        <span>Sedang Proses</span>
+                      </div>
+                      <span className="text-[10px] font-black bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full">
+                        {sedangProsesList.length} Barang
+                      </span>
+                    </div>
+
+                    <div className="space-y-2.5 pl-1">
+                      {sedangProsesList.map((item) => (
+                        <div
+                          key={item.id}
+                          className="bg-white p-4 rounded-2xl border border-gray-100 hover:border-gray-200 shadow-sm flex items-center justify-between gap-4 transition"
+                        >
+                          <div className="space-y-1 min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[10px] font-black text-[#800020] bg-rose-50 border border-rose-100 px-2.5 py-0.5 rounded-lg">
+                                {item.project?.nama || "Project"}
+                              </span>
+                              <span className="text-[10px] text-gray-400 flex items-center gap-1 font-semibold">
+                                <Calendar className="w-3 h-3" />
+                                {new Date(
+                                  item.tanggalPengajuan,
+                                ).toLocaleDateString("id-ID", {
+                                  day: "numeric",
+                                  month: "short",
+                                  year: "numeric",
+                                })}
+                              </span>
+                            </div>
+                            <h4 className="text-xs sm:text-sm font-black text-gray-900 truncate">
+                              {item.namaBarang}
+                            </h4>
+                            <p className="text-[11px] text-gray-500 font-semibold">
+                              Jumlah:{" "}
+                              <span className="text-gray-800 font-extrabold">
+                                {item.jumlah} {item.satuan || "PCS"}
+                              </span>
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200">
+                              {item.status}
+                            </span>
+                            <button
+                              onClick={() => setSelectedBarang(item)}
+                              className="px-3 py-2 bg-gray-50 hover:bg-[#800020] hover:text-white border border-gray-200 text-gray-700 rounded-xl text-xs font-black transition flex items-center gap-1 cursor-pointer shadow-sm"
+                            >
+                              <Eye className="w-3.5 h-3.5" /> Detail
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 3. KELOMPOK DALAM PENGIRIMAN */}
+                {dalamPengirimanList.length > 0 && (
+                  <div className="space-y-3 pt-2">
+                    <div className="flex items-center justify-between bg-sky-50/60 border border-sky-100 px-4 py-2.5 rounded-2xl">
+                      <div className="flex items-center gap-2 text-sky-800 font-black text-xs">
+                        <Truck className="w-4 h-4 text-sky-600" />
+                        <span>Dalam Pengiriman</span>
+                      </div>
+                      <span className="text-[10px] font-black bg-sky-100 text-sky-800 px-2.5 py-0.5 rounded-full">
+                        {dalamPengirimanList.length} Barang
+                      </span>
+                    </div>
+
+                    <div className="space-y-2.5 pl-1">
+                      {dalamPengirimanList.map((item) => (
+                        <div
+                          key={item.id}
+                          className="bg-white p-4 rounded-2xl border border-gray-100 hover:border-gray-200 shadow-sm flex items-center justify-between gap-4 transition"
+                        >
+                          <div className="space-y-1 min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[10px] font-black text-[#800020] bg-rose-50 border border-rose-100 px-2.5 py-0.5 rounded-lg">
+                                {item.project?.nama || "Project"}
+                              </span>
+                              <span className="text-[10px] text-gray-400 flex items-center gap-1 font-semibold">
+                                <Calendar className="w-3 h-3" />
+                                {new Date(
+                                  item.tanggalPengajuan,
+                                ).toLocaleDateString("id-ID", {
+                                  day: "numeric",
+                                  month: "short",
+                                  year: "numeric",
+                                })}
+                              </span>
+                            </div>
+                            <h4 className="text-xs sm:text-sm font-black text-gray-900 truncate">
+                              {item.namaBarang}
+                            </h4>
+                            <p className="text-[11px] text-gray-500 font-semibold">
+                              Jumlah:{" "}
+                              <span className="text-gray-800 font-extrabold">
+                                {item.jumlah} {item.satuan || "PCS"}
+                              </span>
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-sky-50 text-sky-800 border border-sky-200">
+                              {item.status}
+                            </span>
+                            <button
+                              onClick={() => setSelectedBarang(item)}
+                              className="px-3 py-2 bg-gray-50 hover:bg-[#800020] hover:text-white border border-gray-200 text-gray-700 rounded-xl text-xs font-black transition flex items-center gap-1 cursor-pointer shadow-sm"
+                            >
+                              <Eye className="w-3.5 h-3.5" /> Detail
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 4. KELOMPOK SUDAH DITERIMA */}
+                {sudahDiterimaList.length > 0 && (
+                  <div className="space-y-3 pt-2">
+                    <div className="flex items-center justify-between bg-emerald-50/60 border border-emerald-100 px-4 py-2.5 rounded-2xl">
+                      <div className="flex items-center gap-2 text-emerald-800 font-black text-xs">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        <span>Sudah Diterima</span>
+                      </div>
+                      <span className="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
+                        {sudahDiterimaList.length} Barang
+                      </span>
+                    </div>
+
+                    <div className="space-y-2.5 pl-1">
+                      {sudahDiterimaList.map((item) => (
+                        <div
+                          key={item.id}
+                          className="bg-white p-4 rounded-2xl border border-gray-100 hover:border-gray-200 shadow-sm flex items-center justify-between gap-4 transition"
+                        >
+                          <div className="space-y-1 min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[10px] font-black text-[#800020] bg-rose-50 border border-rose-100 px-2.5 py-0.5 rounded-lg">
+                                {item.project?.nama || "Project"}
+                              </span>
+                              <span className="text-[10px] text-gray-400 flex items-center gap-1 font-semibold">
+                                <Calendar className="w-3 h-3" />
+                                {new Date(
+                                  item.tanggalPengajuan,
+                                ).toLocaleDateString("id-ID", {
+                                  day: "numeric",
+                                  month: "short",
+                                  year: "numeric",
+                                })}
+                              </span>
+                            </div>
+                            <h4 className="text-xs sm:text-sm font-black text-gray-900 truncate">
+                              {item.namaBarang}
+                            </h4>
+                            <p className="text-[11px] text-gray-500 font-semibold">
+                              Jumlah:{" "}
+                              <span className="text-gray-800 font-extrabold">
+                                {item.jumlah} {item.satuan || "PCS"}
+                              </span>
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200">
+                              {item.status}
+                            </span>
+                            <button
+                              onClick={() => setSelectedBarang(item)}
+                              className="px-3 py-2 bg-gray-50 hover:bg-[#800020] hover:text-white border border-gray-200 text-gray-700 rounded-xl text-xs font-black transition flex items-center gap-1 cursor-pointer shadow-sm"
+                            >
+                              <Eye className="w-3.5 h-3.5" /> Detail
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -533,6 +735,17 @@ export default function BarangKurangClient({
                   {selectedBarang.satuan || "PCS"})
                 </div>
               </div>
+
+              {selectedBarang.alasan && (
+                <div>
+                  <span className="text-gray-500 font-black block mb-1.5">
+                    Keterangan / Alasan Pengajuan
+                  </span>
+                  <div className="bg-gray-50/70 p-3.5 rounded-2xl border border-gray-100 text-gray-800 font-medium">
+                    {selectedBarang.alasan}
+                  </div>
+                </div>
+              )}
 
               {selectedBarang.fotoLampiran && (
                 <div>
