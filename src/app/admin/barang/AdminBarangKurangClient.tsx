@@ -4,18 +4,18 @@ import { useState } from "react";
 import {
   PackageMinus,
   MapPin,
-  CheckCircle2,
   Clock,
   Search,
-  Eye,
-  X,
   Edit3,
   Save,
   Building,
+  ChevronDown,
+  ChevronUp,
+  X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { updateBarangStatus } from "./actions";
-import SuccessModal from "@/components/SuccessModal"; // <-- Menggunakan modal custom project Anda
+import SuccessModal from "@/components/SuccessModal";
 
 interface BarangItem {
   id: string;
@@ -60,6 +60,13 @@ export default function AdminBarangKurangClient({
 }: AdminBarangKurangClientProps) {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
+
+  // State untuk melacak project mana saja yang dropdown-nya sedang dibuka (expanded)
+  // Default-nya kita buat terbuka semua atau bisa diatur kosong.
+  const [expandedProjects, setExpandedProjects] = useState<
+    Record<string, boolean>
+  >(listProjects.reduce((acc, p) => ({ ...acc, [p.id]: true }), {}));
+
   const [selectedBarang, setSelectedBarang] = useState<{
     barang: BarangItem;
     projectName: string;
@@ -69,9 +76,16 @@ export default function AdminBarangKurangClient({
   const [editCatatan, setEditCatatan] = useState("");
   const [isUpdating, setIsUpdating] = useState(false);
 
-  // State untuk Pop-up Success Modal Custom
+  // State Success Modal
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
+
+  const toggleProjectDropdown = (projectId: string) => {
+    setExpandedProjects((prev) => ({
+      ...prev,
+      [projectId]: !prev[projectId],
+    }));
+  };
 
   const totalPengajuan = listProjects.reduce(
     (acc, proj) => acc + (proj.laporanBarang?.length || 0),
@@ -163,11 +177,11 @@ export default function AdminBarangKurangClient({
                 Manajemen Logistik
               </span>
               <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl text-white">
-                Pengajuan Barang Kurang (Per Project)
+                Pengajuan Barang Kurang (Dropdown Per Project)
               </h1>
               <p className="text-xs sm:text-sm text-rose-100/80 max-w-xl font-medium leading-relaxed">
-                Kelola dan ubah status alur material dari teknisi lapangan
-                dikelompokkan secara terstruktur per project.
+                Kelola status alur material dari teknisi lapangan melalui
+                dropdown interaktif berdasarkan project.
               </p>
             </div>
           </div>
@@ -184,11 +198,11 @@ export default function AdminBarangKurangClient({
       <div className="bg-white p-6 rounded-3xl border border-gray-200/80 shadow-xs flex flex-col sm:flex-row justify-between items-center gap-4">
         <div>
           <h2 className="text-sm font-extrabold text-gray-900">
-            Daftar Project & Material
+            Daftar Project & Dropdown Material
           </h2>
           <p className="text-xs text-gray-500">
-            Project yang belum memiliki permintaan material akan ditampilkan
-            dengan status kosong.
+            Klik pada baris project untuk membuka atau menutup detail daftar
+            pengajuan barang.
           </p>
         </div>
         <div className="relative w-full sm:w-72">
@@ -203,8 +217,8 @@ export default function AdminBarangKurangClient({
         </div>
       </div>
 
-      {/* ================= KELOMPOK PER PROJECT ================= */}
-      <div className="space-y-6">
+      {/* ================= DAFTAR DROPDOWN PROJECT ================= */}
+      <div className="space-y-4">
         {filteredProjects.length === 0 ? (
           <div className="bg-white p-12 text-center rounded-3xl border border-gray-200/80 text-gray-400 font-medium">
             Tidak ada project atau data pengajuan yang cocok dengan pencarian.
@@ -213,139 +227,156 @@ export default function AdminBarangKurangClient({
           filteredProjects.map((proj) => {
             const listBarangProj = proj.displayBarang || [];
             const hasPengajuan = listBarangProj.length > 0;
+            const isOpen = !!expandedProjects[proj.id];
 
             return (
               <div
                 key={proj.id}
-                className="bg-white rounded-3xl border border-gray-200/80 shadow-xs overflow-hidden transition hover:shadow-md"
+                className="bg-white rounded-3xl border border-gray-200/80 shadow-xs overflow-hidden transition"
               >
-                {/* Header Project */}
-                <div className="bg-gray-50/80 px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-rose-50 text-[#800020] flex items-center justify-center font-bold border border-rose-100 shrink-0">
+                {/* HEADLINE DROPDOWN PROJECT (KLIK UNTUK TOGGLE) */}
+                <div
+                  onClick={() => toggleProjectDropdown(proj.id)}
+                  className="bg-gray-50/90 hover:bg-gray-100/80 px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-3 cursor-pointer select-none transition"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-10 h-10 rounded-2xl bg-rose-50 text-[#800020] flex items-center justify-center font-bold border border-rose-100 shrink-0 shadow-2xs">
                       <Building className="w-5 h-5" />
                     </div>
-                    <div>
-                      <h3 className="text-sm font-black text-gray-900">
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-black text-gray-900 truncate">
                         {proj.nama}
                       </h3>
                       {proj.lokasi && (
-                        <p className="text-[11px] text-gray-500 flex items-center gap-1 font-medium mt-0.5">
-                          <MapPin className="w-3.5 h-3.5 text-rose-600" />{" "}
+                        <p className="text-[11px] text-gray-500 flex items-center gap-1 font-medium mt-0.5 truncate">
+                          <MapPin className="w-3.5 h-3.5 text-rose-600 shrink-0" />{" "}
                           {proj.lokasi}
                         </p>
                       )}
                     </div>
                   </div>
 
-                  <span
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold ${
-                      hasPengajuan
-                        ? "bg-rose-100 text-[#800020] border border-rose-200"
-                        : "bg-gray-100 text-gray-500 border border-gray-200"
-                    }`}
-                  >
-                    {hasPengajuan
-                      ? `${listBarangProj.length} Pengajuan Barang`
-                      : "Permintaan Barang Belum Ada"}
-                  </span>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-black shadow-2xs ${
+                        hasPengajuan
+                          ? "bg-rose-100 text-[#800020] border border-rose-200"
+                          : "bg-gray-200/70 text-gray-600 border border-gray-300"
+                      }`}
+                    >
+                      {hasPengajuan
+                        ? `${listBarangProj.length} Laporan Barang Kurang`
+                        : "Permintaan Barang Belum Ada"}
+                    </span>
+                    <div className="w-8 h-8 rounded-xl bg-white border border-gray-200 flex items-center justify-center text-gray-600 shadow-2xs">
+                      {isOpen ? (
+                        <ChevronUp className="w-4 h-4" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4" />
+                      )}
+                    </div>
+                  </div>
                 </div>
 
-                {/* Konten / Daftar Barang dalam Project */}
-                <div className="p-6">
-                  {!hasPengajuan ? (
-                    <div className="text-center py-6 text-gray-400 italic text-xs font-medium bg-gray-50/50 rounded-2xl border border-dashed border-gray-200">
-                      Belum ada pengajuan barang kurang untuk project ini.
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse text-xs">
-                        <thead>
-                          <tr className="border-b border-gray-100 text-gray-400 uppercase tracking-wider font-bold text-[11px]">
-                            <th className="py-3 px-3 w-10 text-center">No</th>
-                            <th className="py-3 px-3">Nama Barang</th>
-                            <th className="py-3 px-3">Jumlah</th>
-                            <th className="py-3 px-3">Teknisi</th>
-                            <th className="py-3 px-3">Tanggal</th>
-                            <th className="py-3 px-3 text-center">
-                              Status Alur
-                            </th>
-                            <th className="py-3 px-3 text-center">
-                              Aksi / Ubah Status
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                          {listBarangProj.map((item, idx) => {
-                            const badgeStyle = getStatusBadge(item.status);
-                            return (
-                              <tr
-                                key={item.id}
-                                className="hover:bg-gray-50/50 transition"
-                              >
-                                <td className="py-3.5 px-3 text-center font-bold text-gray-400">
-                                  {idx + 1}
-                                </td>
-                                <td className="py-3.5 px-3 font-bold text-gray-900">
-                                  {item.namaBarang}
-                                </td>
-                                <td className="py-3.5 px-3 font-extrabold text-[#800020]">
-                                  {item.jumlah} {item.satuan || "PCS"}
-                                </td>
-                                <td className="py-3.5 px-3 text-gray-700">
-                                  <p className="font-bold">
-                                    {item.teknisi?.nama || "-"}
-                                  </p>
-                                  <p className="text-[10px] text-gray-400">
-                                    @{item.teknisi?.username || "-"}
-                                  </p>
-                                </td>
-                                <td className="py-3.5 px-3 text-gray-500">
-                                  {new Date(
-                                    item.tanggalPengajuan,
-                                  ).toLocaleDateString("id-ID", {
-                                    day: "numeric",
-                                    month: "short",
-                                    year: "numeric",
-                                  })}
-                                </td>
-                                <td className="py-3.5 px-3 text-center">
-                                  <span
-                                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] font-black border shadow-2xs ${badgeStyle}`}
-                                    title={item.status || "Kekurangan Barang"}
-                                  >
-                                    <Clock className="w-3.5 h-3.5 shrink-0" />
-                                    <span className="truncate max-w-[180px]">
-                                      {item.status || "Kekurangan Barang"}
+                {/* KONTEN DROPDOWN (TABEL DETAIL BARANG) */}
+                {isOpen && (
+                  <div className="p-6 animate-in fade-in duration-150">
+                    {!hasPengajuan ? (
+                      <div className="text-center py-6 text-gray-400 italic text-xs font-medium bg-gray-50/50 rounded-2xl border border-dashed border-gray-200">
+                        Belum ada pengajuan barang kurang untuk project ini
+                        (status kosong / belum ada permintaan).
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <thead>
+                            <tr className="border-b border-gray-100 text-gray-400 uppercase tracking-wider font-bold text-[11px]">
+                              <th className="py-3 px-3 w-10 text-center">No</th>
+                              <th className="py-3 px-3">Nama Barang</th>
+                              <th className="py-3 px-3">Jumlah</th>
+                              <th className="py-3 px-3">Teknisi</th>
+                              <th className="py-3 px-3">Tanggal</th>
+                              <th className="py-3 px-3 text-center">
+                                Status Alur
+                              </th>
+                              <th className="py-3 px-3 text-center">
+                                Aksi / Ubah Status
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-100">
+                            {listBarangProj.map((item, idx) => {
+                              const badgeStyle = getStatusBadge(item.status);
+                              return (
+                                <tr
+                                  key={item.id}
+                                  className="hover:bg-gray-50/50 transition"
+                                >
+                                  <td className="py-3.5 px-3 text-center font-bold text-gray-400">
+                                    {idx + 1}
+                                  </td>
+                                  <td className="py-3.5 px-3 font-bold text-gray-900">
+                                    {item.namaBarang}
+                                  </td>
+                                  <td className="py-3.5 px-3 font-extrabold text-[#800020]">
+                                    {item.jumlah} {item.satuan || "PCS"}
+                                  </td>
+                                  <td className="py-3.5 px-3 text-gray-700">
+                                    <p className="font-bold">
+                                      {item.teknisi?.nama || "-"}
+                                    </p>
+                                    <p className="text-[10px] text-gray-400">
+                                      @{item.teknisi?.username || "-"}
+                                    </p>
+                                  </td>
+                                  <td className="py-3.5 px-3 text-gray-500">
+                                    {new Date(
+                                      item.tanggalPengajuan,
+                                    ).toLocaleDateString("id-ID", {
+                                      day: "numeric",
+                                      month: "short",
+                                      year: "numeric",
+                                    })}
+                                  </td>
+                                  <td className="py-3.5 px-3 text-center">
+                                    <span
+                                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] font-black border shadow-2xs ${badgeStyle}`}
+                                      title={item.status || "Kekurangan Barang"}
+                                    >
+                                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                                      <span className="truncate max-w-[180px]">
+                                        {item.status || "Kekurangan Barang"}
+                                      </span>
                                     </span>
-                                  </span>
-                                </td>
-                                <td className="py-3.5 px-3 text-center">
-                                  <button
-                                    onClick={() => {
-                                      setSelectedBarang({
-                                        barang: item,
-                                        projectName: proj.nama,
-                                      });
-                                      setEditStatus(
-                                        item.status || "Kekurangan Barang",
-                                      );
-                                      setEditCatatan(item.catatanAdmin || "");
-                                    }}
-                                    className="px-3.5 py-2 bg-white hover:bg-[#800020] hover:text-white text-gray-700 border border-gray-200 hover:border-[#800020] rounded-xl text-xs font-black transition shadow-2xs cursor-pointer inline-flex items-center gap-1.5"
-                                  >
-                                    <Edit3 className="w-3.5 h-3.5" /> Ubah
-                                    Status
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
+                                  </td>
+                                  <td className="py-3.5 px-3 text-center">
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation(); // Mencegah toggle dropdown tertutup saat tombol diklik
+                                        setSelectedBarang({
+                                          barang: item,
+                                          projectName: proj.nama,
+                                        });
+                                        setEditStatus(
+                                          item.status || "Kekurangan Barang",
+                                        );
+                                        setEditCatatan(item.catatanAdmin || "");
+                                      }}
+                                      className="px-3.5 py-2 bg-white hover:bg-[#800020] hover:text-white text-gray-700 border border-gray-200 hover:border-[#800020] rounded-xl text-xs font-black transition shadow-2xs cursor-pointer inline-flex items-center gap-1.5"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" /> Ubah
+                                      Status
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })
