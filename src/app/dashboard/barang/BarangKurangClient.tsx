@@ -16,8 +16,10 @@ import {
   Sparkles,
   Truck,
   Send,
-  AlertCircle,
   ChevronDown,
+  ShoppingBag,
+  Building,
+  FileSpreadsheet,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import SuccessModal from "@/components/SuccessModal";
@@ -88,33 +90,41 @@ export default function BarangKurangClient({
       i.status === "Sedang Proses" ||
       i.status === "Proses Pembelian Tokopedia" ||
       i.status === "Sudah ada digudang, proses persiapan" ||
-      i.status === "Sedang Proses S3, Form Barang Sudah Ke Purchasing",
+      i.status === "Sedang Proses S3, Form Barang Sudah Ke Purchasing" ||
+      !i.status,
   ).length;
   const dalamPengirimanCount = safeListBarang.filter(
-    (i) =>
-      i.status === "Proses Kirim By Air" || i.status === "Kerusakan Barang",
+    (i) => i.status === "Proses Kirim By Air",
   ).length;
   const sudahDiterimaCount = safeListBarang.filter(
-    (i) => i.status === "Sudah dilokasi",
+    (i) =>
+      i.status === "Barang sudah sampai dilokasi (Diterima)" ||
+      i.status === "Sudah dilokasi",
   ).length;
 
-  // Klasifikasi Grup Status untuk Tampilan ala Mockup
-  const permintaanDiterima = filteredData.filter(
+  // Klasifikasi ke 7 Grup Status Spesifik
+  const groupPermintaanDiterima = filteredData.filter(
     (i) => i.status === "Kekurangan Barang" || !i.status,
   );
-  const sedangProsesList = filteredData.filter(
-    (i) =>
-      i.status === "Sedang Proses" ||
-      i.status === "Proses Pembelian Tokopedia" ||
-      i.status === "Sudah ada digudang, proses persiapan" ||
-      i.status === "Sedang Proses S3, Form Barang Sudah Ke Purchasing",
+  const groupSedangProses = filteredData.filter(
+    (i) => i.status === "Sedang Proses",
   );
-  const dalamPengirimanList = filteredData.filter(
-    (i) =>
-      i.status === "Proses Kirim By Air" || i.status === "Kerusakan Barang",
+  const groupPembelianTokopedia = filteredData.filter(
+    (i) => i.status === "Proses Pembelian Tokopedia",
   );
-  const sudahDiterimaList = filteredData.filter(
-    (i) => i.status === "Sudah dilokasi",
+  const groupPersiapanGudang = filteredData.filter(
+    (i) => i.status === "Sudah ada digudang, proses persiapan",
+  );
+  const groupKirimByAir = filteredData.filter(
+    (i) => i.status === "Proses Kirim By Air",
+  );
+  const groupProsesS3 = filteredData.filter(
+    (i) => i.status === "Sedang Proses S3, Form Barang Sudah Ke Purchasing",
+  );
+  const groupSudahDiterima = filteredData.filter(
+    (i) =>
+      i.status === "Barang sudah sampai dilokasi (Diterima)" ||
+      i.status === "Sudah dilokasi",
   );
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -145,7 +155,7 @@ export default function BarangKurangClient({
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-16 px-4 sm:px-6 overflow-x-hidden w-full font-sans">
       {/* ================= HEADER BANNER MAROON ================= */}
-      <div className="group relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#800020] via-[#6e001b] to-[#4a0013] p-6 sm:p-8 text-white shadow-[0_20px_50px_rgba(128,0,32,0.25)] border border-rose-500/20">
+      <div className="group relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#800020] via-[#6e001b] to-[#4a0013] p-6 sm:p-8 text-white shadow-[0_20px_50px_rgba(128,0,32,0.25)] border border-rose-500/25">
         <div
           className="absolute inset-0 opacity-15 pointer-events-none mix-blend-overlay"
           style={{
@@ -363,7 +373,7 @@ export default function BarangKurangClient({
           </form>
         </div>
 
-        {/* KOLOM KANAN: TRACKING PENGAJUAN BARANG (GAYA MOCKUP 1 & 2) */}
+        {/* KOLOM KANAN: TRACKING PENGAJUAN BARANG (DENGAN 7 KELOMPOK STATUS) */}
         <div className="lg:col-span-7 bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-6 h-fit">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-gray-100 pb-4">
             <div className="flex items-center gap-2.5">
@@ -428,253 +438,178 @@ export default function BarangKurangClient({
               </div>
             ) : (
               <>
-                {/* 1. KELOMPOK PERMINTAAN DITERIMA / KEKURANGAN BARANG */}
-                {permintaanDiterima.length > 0 && (
+                {/* 1. PERMINTAAN BARANG DITERIMA */}
+                {groupPermintaanDiterima.length > 0 && (
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between bg-emerald-50/60 border border-emerald-100 px-4 py-2.5 rounded-2xl">
+                    <div className="flex items-center justify-between bg-emerald-50/70 border border-emerald-100 px-4 py-2.5 rounded-2xl">
                       <div className="flex items-center gap-2 text-emerald-800 font-black text-xs">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                         <span>Permintaan Barang Diterima</span>
                       </div>
                       <span className="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
-                        {permintaanDiterima.length} Barang
+                        {groupPermintaanDiterima.length} Barang
                       </span>
                     </div>
 
                     <div className="space-y-2.5 pl-1">
-                      {permintaanDiterima.map((item) => (
-                        <div
+                      {groupPermintaanDiterima.map((item) => (
+                        <ItemCard
                           key={item.id}
-                          className="bg-white p-4 rounded-2xl border border-gray-100 hover:border-gray-200 shadow-sm flex items-center justify-between gap-4 transition"
-                        >
-                          <div className="space-y-1 min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-[10px] font-black text-[#800020] bg-rose-50 border border-rose-100 px-2.5 py-0.5 rounded-lg">
-                                {item.project?.nama || "Project"}
-                              </span>
-                              <span className="text-[10px] text-gray-400 flex items-center gap-1 font-semibold">
-                                <Calendar className="w-3 h-3" />
-                                {new Date(
-                                  item.tanggalPengajuan,
-                                ).toLocaleDateString("id-ID", {
-                                  day: "numeric",
-                                  month: "short",
-                                  year: "numeric",
-                                })}
-                              </span>
-                            </div>
-                            <h4 className="text-xs sm:text-sm font-black text-gray-900 truncate">
-                              {item.namaBarang}
-                            </h4>
-                            <p className="text-[11px] text-gray-500 font-semibold">
-                              Jumlah:{" "}
-                              <span className="text-gray-800 font-extrabold">
-                                {item.jumlah} {item.satuan || "PCS"}
-                              </span>
-                            </p>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-amber-50 text-amber-700 border border-amber-200">
-                              {item.status || "Kekurangan Barang"}
-                            </span>
-                            <button
-                              onClick={() => setSelectedBarang(item)}
-                              className="px-3 py-2 bg-gray-50 hover:bg-[#800020] hover:text-white border border-gray-200 text-gray-700 rounded-xl text-xs font-black transition flex items-center gap-1 cursor-pointer shadow-sm"
-                            >
-                              <Eye className="w-3.5 h-3.5" /> Detail
-                            </button>
-                          </div>
-                        </div>
+                          item={item}
+                          onDetail={() => setSelectedBarang(item)}
+                        />
                       ))}
                     </div>
                   </div>
                 )}
 
-                {/* 2. KELOMPOK SEDANG PROSES */}
-                {sedangProsesList.length > 0 && (
+                {/* 2. SEDANG PROSES */}
+                {groupSedangProses.length > 0 && (
                   <div className="space-y-3 pt-2">
-                    <div className="flex items-center justify-between bg-amber-50/60 border border-amber-100 px-4 py-2.5 rounded-2xl">
+                    <div className="flex items-center justify-between bg-amber-50/70 border border-amber-100 px-4 py-2.5 rounded-2xl">
                       <div className="flex items-center gap-2 text-amber-800 font-black text-xs">
                         <Clock className="w-4 h-4 text-amber-600" />
                         <span>Sedang Proses</span>
                       </div>
                       <span className="text-[10px] font-black bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full">
-                        {sedangProsesList.length} Barang
+                        {groupSedangProses.length} Barang
                       </span>
                     </div>
 
                     <div className="space-y-2.5 pl-1">
-                      {sedangProsesList.map((item) => (
-                        <div
+                      {groupSedangProses.map((item) => (
+                        <ItemCard
                           key={item.id}
-                          className="bg-white p-4 rounded-2xl border border-gray-100 hover:border-gray-200 shadow-sm flex items-center justify-between gap-4 transition"
-                        >
-                          <div className="space-y-1 min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-[10px] font-black text-[#800020] bg-rose-50 border border-rose-100 px-2.5 py-0.5 rounded-lg">
-                                {item.project?.nama || "Project"}
-                              </span>
-                              <span className="text-[10px] text-gray-400 flex items-center gap-1 font-semibold">
-                                <Calendar className="w-3 h-3" />
-                                {new Date(
-                                  item.tanggalPengajuan,
-                                ).toLocaleDateString("id-ID", {
-                                  day: "numeric",
-                                  month: "short",
-                                  year: "numeric",
-                                })}
-                              </span>
-                            </div>
-                            <h4 className="text-xs sm:text-sm font-black text-gray-900 truncate">
-                              {item.namaBarang}
-                            </h4>
-                            <p className="text-[11px] text-gray-500 font-semibold">
-                              Jumlah:{" "}
-                              <span className="text-gray-800 font-extrabold">
-                                {item.jumlah} {item.satuan || "PCS"}
-                              </span>
-                            </p>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200">
-                              {item.status}
-                            </span>
-                            <button
-                              onClick={() => setSelectedBarang(item)}
-                              className="px-3 py-2 bg-gray-50 hover:bg-[#800020] hover:text-white border border-gray-200 text-gray-700 rounded-xl text-xs font-black transition flex items-center gap-1 cursor-pointer shadow-sm"
-                            >
-                              <Eye className="w-3.5 h-3.5" /> Detail
-                            </button>
-                          </div>
-                        </div>
+                          item={item}
+                          onDetail={() => setSelectedBarang(item)}
+                        />
                       ))}
                     </div>
                   </div>
                 )}
 
-                {/* 3. KELOMPOK DALAM PENGIRIMAN */}
-                {dalamPengirimanList.length > 0 && (
+                {/* 3. PROSES PEMBELIAN TOKOPEDIA */}
+                {groupPembelianTokopedia.length > 0 && (
                   <div className="space-y-3 pt-2">
-                    <div className="flex items-center justify-between bg-sky-50/60 border border-sky-100 px-4 py-2.5 rounded-2xl">
+                    <div className="flex items-center justify-between bg-orange-50/70 border border-orange-100 px-4 py-2.5 rounded-2xl">
+                      <div className="flex items-center gap-2 text-orange-800 font-black text-xs">
+                        <ShoppingBag className="w-4 h-4 text-orange-600" />
+                        <span>Proses Pembelian Tokopedia</span>
+                      </div>
+                      <span className="text-[10px] font-black bg-orange-100 text-orange-800 px-2.5 py-0.5 rounded-full">
+                        {groupPembelianTokopedia.length} Barang
+                      </span>
+                    </div>
+
+                    <div className="space-y-2.5 pl-1">
+                      {groupPembelianTokopedia.map((item) => (
+                        <ItemCard
+                          key={item.id}
+                          item={item}
+                          onDetail={() => setSelectedBarang(item)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 4. SUDAH ADA DIGUDANG, PROSES PERSIAPAN */}
+                {groupPersiapanGudang.length > 0 && (
+                  <div className="space-y-3 pt-2">
+                    <div className="flex items-center justify-between bg-indigo-50/70 border border-indigo-100 px-4 py-2.5 rounded-2xl">
+                      <div className="flex items-center gap-2 text-indigo-800 font-black text-xs">
+                        <Building className="w-4 h-4 text-indigo-600" />
+                        <span>Sudah ada digudang, proses persiapan</span>
+                      </div>
+                      <span className="text-[10px] font-black bg-indigo-100 text-indigo-800 px-2.5 py-0.5 rounded-full">
+                        {groupPersiapanGudang.length} Barang
+                      </span>
+                    </div>
+
+                    <div className="space-y-2.5 pl-1">
+                      {groupPersiapanGudang.map((item) => (
+                        <ItemCard
+                          key={item.id}
+                          item={item}
+                          onDetail={() => setSelectedBarang(item)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 5. PROSES KIRIM BY AIR */}
+                {groupKirimByAir.length > 0 && (
+                  <div className="space-y-3 pt-2">
+                    <div className="flex items-center justify-between bg-sky-50/70 border border-sky-100 px-4 py-2.5 rounded-2xl">
                       <div className="flex items-center gap-2 text-sky-800 font-black text-xs">
                         <Truck className="w-4 h-4 text-sky-600" />
-                        <span>Dalam Pengiriman</span>
+                        <span>Proses Kirim By Air</span>
                       </div>
                       <span className="text-[10px] font-black bg-sky-100 text-sky-800 px-2.5 py-0.5 rounded-full">
-                        {dalamPengirimanList.length} Barang
+                        {groupKirimByAir.length} Barang
                       </span>
                     </div>
 
                     <div className="space-y-2.5 pl-1">
-                      {dalamPengirimanList.map((item) => (
-                        <div
+                      {groupKirimByAir.map((item) => (
+                        <ItemCard
                           key={item.id}
-                          className="bg-white p-4 rounded-2xl border border-gray-100 hover:border-gray-200 shadow-sm flex items-center justify-between gap-4 transition"
-                        >
-                          <div className="space-y-1 min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-[10px] font-black text-[#800020] bg-rose-50 border border-rose-100 px-2.5 py-0.5 rounded-lg">
-                                {item.project?.nama || "Project"}
-                              </span>
-                              <span className="text-[10px] text-gray-400 flex items-center gap-1 font-semibold">
-                                <Calendar className="w-3 h-3" />
-                                {new Date(
-                                  item.tanggalPengajuan,
-                                ).toLocaleDateString("id-ID", {
-                                  day: "numeric",
-                                  month: "short",
-                                  year: "numeric",
-                                })}
-                              </span>
-                            </div>
-                            <h4 className="text-xs sm:text-sm font-black text-gray-900 truncate">
-                              {item.namaBarang}
-                            </h4>
-                            <p className="text-[11px] text-gray-500 font-semibold">
-                              Jumlah:{" "}
-                              <span className="text-gray-800 font-extrabold">
-                                {item.jumlah} {item.satuan || "PCS"}
-                              </span>
-                            </p>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-sky-50 text-sky-800 border border-sky-200">
-                              {item.status}
-                            </span>
-                            <button
-                              onClick={() => setSelectedBarang(item)}
-                              className="px-3 py-2 bg-gray-50 hover:bg-[#800020] hover:text-white border border-gray-200 text-gray-700 rounded-xl text-xs font-black transition flex items-center gap-1 cursor-pointer shadow-sm"
-                            >
-                              <Eye className="w-3.5 h-3.5" /> Detail
-                            </button>
-                          </div>
-                        </div>
+                          item={item}
+                          onDetail={() => setSelectedBarang(item)}
+                        />
                       ))}
                     </div>
                   </div>
                 )}
 
-                {/* 4. KELOMPOK SUDAH DITERIMA */}
-                {sudahDiterimaList.length > 0 && (
+                {/* 6. SEDANG PROSES S3, FORM BARANG SUDAH KE PURCHASING */}
+                {groupProsesS3.length > 0 && (
                   <div className="space-y-3 pt-2">
-                    <div className="flex items-center justify-between bg-emerald-50/60 border border-emerald-100 px-4 py-2.5 rounded-2xl">
-                      <div className="flex items-center gap-2 text-emerald-800 font-black text-xs">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                        <span>Sudah Diterima</span>
+                    <div className="flex items-center justify-between bg-purple-50/70 border border-purple-100 px-4 py-2.5 rounded-2xl">
+                      <div className="flex items-center gap-2 text-purple-800 font-black text-xs">
+                        <FileSpreadsheet className="w-4 h-4 text-purple-600" />
+                        <span>
+                          Sedang Proses S3, Form Barang Sudah Ke Purchasing
+                        </span>
                       </div>
-                      <span className="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
-                        {sudahDiterimaList.length} Barang
+                      <span className="text-[10px] font-black bg-purple-100 text-purple-800 px-2.5 py-0.5 rounded-full">
+                        {groupProsesS3.length} Barang
                       </span>
                     </div>
 
                     <div className="space-y-2.5 pl-1">
-                      {sudahDiterimaList.map((item) => (
-                        <div
+                      {groupProsesS3.map((item) => (
+                        <ItemCard
                           key={item.id}
-                          className="bg-white p-4 rounded-2xl border border-gray-100 hover:border-gray-200 shadow-sm flex items-center justify-between gap-4 transition"
-                        >
-                          <div className="space-y-1 min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-[10px] font-black text-[#800020] bg-rose-50 border border-rose-100 px-2.5 py-0.5 rounded-lg">
-                                {item.project?.nama || "Project"}
-                              </span>
-                              <span className="text-[10px] text-gray-400 flex items-center gap-1 font-semibold">
-                                <Calendar className="w-3 h-3" />
-                                {new Date(
-                                  item.tanggalPengajuan,
-                                ).toLocaleDateString("id-ID", {
-                                  day: "numeric",
-                                  month: "short",
-                                  year: "numeric",
-                                })}
-                              </span>
-                            </div>
-                            <h4 className="text-xs sm:text-sm font-black text-gray-900 truncate">
-                              {item.namaBarang}
-                            </h4>
-                            <p className="text-[11px] text-gray-500 font-semibold">
-                              Jumlah:{" "}
-                              <span className="text-gray-800 font-extrabold">
-                                {item.jumlah} {item.satuan || "PCS"}
-                              </span>
-                            </p>
-                          </div>
+                          item={item}
+                          onDetail={() => setSelectedBarang(item)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200">
-                              {item.status}
-                            </span>
-                            <button
-                              onClick={() => setSelectedBarang(item)}
-                              className="px-3 py-2 bg-gray-50 hover:bg-[#800020] hover:text-white border border-gray-200 text-gray-700 rounded-xl text-xs font-black transition flex items-center gap-1 cursor-pointer shadow-sm"
-                            >
-                              <Eye className="w-3.5 h-3.5" /> Detail
-                            </button>
-                          </div>
-                        </div>
+                {/* 7. BARANG SUDAH SAMPAI DILOKASI (DITERIMA) */}
+                {groupSudahDiterima.length > 0 && (
+                  <div className="space-y-3 pt-2">
+                    <div className="flex items-center justify-between bg-emerald-50/70 border border-emerald-100 px-4 py-2.5 rounded-2xl">
+                      <div className="flex items-center gap-2 text-emerald-800 font-black text-xs">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        <span>Barang sudah sampai dilokasi (Diterima)</span>
+                      </div>
+                      <span className="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
+                        {groupSudahDiterima.length} Barang
+                      </span>
+                    </div>
+
+                    <div className="space-y-2.5 pl-1">
+                      {groupSudahDiterima.map((item) => (
+                        <ItemCard
+                          key={item.id}
+                          item={item}
+                          onDetail={() => setSelectedBarang(item)}
+                        />
                       ))}
                     </div>
                   </div>
@@ -801,6 +736,63 @@ export default function BarangKurangClient({
         message="Permintaan kekurangan material/barang Anda telah tercatat dan akan segera diproses oleh tim logistik dan admin."
         buttonText="Oke, Mengerti"
       />
+    </div>
+  );
+}
+
+// Komponen Pendukung Card Item untuk menghindari duplikasi kode
+function ItemCard({
+  item,
+  onDetail,
+}: {
+  item: BarangItem;
+  onDetail: () => void;
+}) {
+  const tanggalFormatted = item?.tanggalPengajuan
+    ? new Date(item.tanggalPengajuan).toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : "-";
+
+  return (
+    <div className="bg-white p-4 rounded-2xl border border-gray-100 hover:border-gray-200 shadow-sm flex items-center justify-between gap-4 transition">
+      <div className="space-y-1 min-w-0 flex-1">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-[10px] font-black text-[#800020] bg-rose-50 border border-rose-100 px-2.5 py-0.5 rounded-lg">
+            {item.project?.nama || "Project"}
+          </span>
+          <span className="text-[10px] text-gray-400 flex items-center gap-1 font-semibold">
+            <Calendar className="w-3 h-3" />
+            {tanggalFormatted}
+          </span>
+        </div>
+        <h4 className="text-xs sm:text-sm font-black text-gray-900 truncate">
+          {item.namaBarang}
+        </h4>
+        <p className="text-[11px] text-gray-500 font-semibold">
+          Jumlah:{" "}
+          <span className="text-gray-800 font-extrabold">
+            {item.jumlah} {item.satuan || "PCS"}
+          </span>
+        </p>
+      </div>
+
+      <div className="flex items-center gap-2 shrink-0">
+        <span
+          className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-gray-50 text-gray-700 border border-gray-200 max-w-[150px] truncate"
+          title={item.status || "Kekurangan Barang"}
+        >
+          {item.status || "Kekurangan Barang"}
+        </span>
+        <button
+          onClick={onDetail}
+          className="px-3 py-2 bg-gray-50 hover:bg-[#800020] hover:text-white border border-gray-200 text-gray-700 rounded-xl text-xs font-black transition flex items-center gap-1 cursor-pointer shadow-sm"
+        >
+          <Eye className="w-3.5 h-3.5" /> Detail
+        </button>
+      </div>
     </div>
   );
 }
