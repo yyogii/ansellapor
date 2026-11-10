@@ -12,15 +12,10 @@ import {
   Edit3,
   Save,
   Building,
-  Truck,
-  ShoppingBag,
-  FileSpreadsheet,
-  AlertCircle,
-  Calendar,
-  User,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { updateBarangStatus } from "./actions"; // Sesuaikan path action jika berbeda
+import { updateBarangStatus } from "./actions";
+import SuccessModal from "@/components/SuccessModal"; // <-- Menggunakan modal custom project Anda
 
 interface BarangItem {
   id: string;
@@ -74,13 +69,15 @@ export default function AdminBarangKurangClient({
   const [editCatatan, setEditCatatan] = useState("");
   const [isUpdating, setIsUpdating] = useState(false);
 
-  // Hitung total seluruh pengajuan barang
+  // State untuk Pop-up Success Modal Custom
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [successMessage, setSuccessMessage] = useState("");
+
   const totalPengajuan = listProjects.reduce(
     (acc, proj) => acc + (proj.laporanBarang?.length || 0),
     0,
   );
 
-  // Filter pencarian berdasarkan nama barang atau nama project
   const filteredProjects = listProjects
     .map((proj) => {
       const q = searchQuery.toLowerCase();
@@ -119,8 +116,9 @@ export default function AdminBarangKurangClient({
       if (res && res.success === false) {
         alert(res.error || "Gagal memperbarui status.");
       } else {
-        alert("Status berhasil diperbarui!");
         setSelectedBarang(null);
+        setSuccessMessage("Status pengajuan barang berhasil diperbarui!");
+        setShowSuccessModal(true);
         router.refresh();
       }
     } catch (error) {
@@ -450,6 +448,15 @@ export default function AdminBarangKurangClient({
           </div>
         </div>
       )}
+
+      {/* ================= SUCCESS MODAL CUSTOM ================= */}
+      <SuccessModal
+        isOpen={showSuccessModal}
+        onClose={() => setShowSuccessModal(false)}
+        title="Berhasil Diperbarui"
+        message={successMessage}
+        buttonText="Oke, Mengerti"
+      />
     </div>
   );
 }
