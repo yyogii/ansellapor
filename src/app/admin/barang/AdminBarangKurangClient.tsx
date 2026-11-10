@@ -177,7 +177,7 @@ export default function AdminBarangKurangClient({
                 Manajemen Logistik
               </span>
               <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl text-white">
-                Pengajuan Barang Kurang (Dropdown Per Project)
+                Pengajuan Barang Kurang
               </h1>
               <p className="text-xs sm:text-sm text-rose-100/80 max-w-xl font-medium leading-relaxed">
                 Kelola status alur material dari teknisi lapangan melalui
