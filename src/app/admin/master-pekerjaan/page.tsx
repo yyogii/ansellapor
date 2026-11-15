@@ -131,19 +131,19 @@ export default async function MasterPekerjaanPage({
     : modalSub || "";
 
   return (
-    <div className="max-w-7xl mx-auto space-y-8 pb-12 text-gray-900">
+    <div className="max-w-7xl mx-auto space-y-6 sm:space-y-8 pb-12 text-gray-900 px-3 sm:px-6 font-sans">
       {/* HEADER BANNER */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#400010] via-[#800020] to-[#200008] p-8 text-white shadow-xl border border-rose-950/20">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#400010] via-[#800020] to-[#200008] p-6 sm:p-8 text-white shadow-xl border border-rose-950/20">
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-5">
-            <div className="p-3.5 rounded-2xl bg-white/10 border border-white/10 text-rose-300 backdrop-blur-md shadow-inner">
-              <CheckSquare className="h-7 w-7" />
+          <div className="flex items-center gap-4 sm:gap-5">
+            <div className="p-3 sm:p-3.5 rounded-2xl bg-white/10 border border-white/10 text-rose-300 backdrop-blur-md shadow-inner shrink-0">
+              <CheckSquare className="h-6 w-6 sm:h-7 sm:w-7" />
             </div>
             <div className="space-y-1">
-              <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-semibold text-rose-200 backdrop-blur-md border border-white/10">
+              <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-0.5 sm:px-3.5 sm:py-1 text-[11px] sm:text-xs font-semibold text-rose-200 backdrop-blur-md border border-white/10">
                 Pengaturan Sistem
               </span>
-              <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl text-white">
+              <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight text-white">
                 Master Pekerjaan Global
               </h1>
               <p className="text-xs sm:text-sm text-rose-100/80 max-w-xl font-medium leading-relaxed">
@@ -157,7 +157,7 @@ export default async function MasterPekerjaanPage({
       </div>
 
       {/* SEARCH BAR */}
-      <div className="bg-white p-4 rounded-2xl border border-gray-200/80 shadow-xs flex items-center justify-between gap-4">
+      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-gray-200/80 shadow-xs flex items-center justify-between gap-4">
         <form method="GET" className="relative w-full flex items-center gap-2">
           <div className="relative w-full">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
@@ -165,13 +165,13 @@ export default async function MasterPekerjaanPage({
               type="text"
               name="search"
               defaultValue={search}
-              placeholder="Cari berdasarkan nama tugas atau sub-kategori..."
+              placeholder="Cari tugas atau sub-kategori..."
               className="w-full pl-10 pr-4 py-2.5 bg-gray-50/50 hover:bg-white border border-gray-200 rounded-xl text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#800020] transition-all font-medium"
             />
           </div>
           <button
             type="submit"
-            className="px-5 py-2.5 bg-[#800020] hover:bg-[#600018] text-white rounded-xl font-bold text-xs shadow-sm transition-all"
+            className="px-4 sm:px-5 py-2.5 bg-[#800020] hover:bg-[#600018] text-white rounded-xl font-bold text-xs shadow-sm transition-all shrink-0"
           >
             Cari
           </button>
@@ -183,37 +183,38 @@ export default async function MasterPekerjaanPage({
         open
         className="group bg-white rounded-3xl border border-gray-200/80 shadow-xs overflow-hidden"
       >
-        <summary className="flex items-center justify-between px-6 py-5 bg-gradient-to-r from-gray-50 to-white border-b border-gray-100 cursor-pointer select-none list-none">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-rose-50 text-[#800020] rounded-xl border border-rose-100">
+        <summary className="flex items-center justify-between px-4 sm:px-6 py-4 sm:py-5 bg-gradient-to-r from-gray-50 to-white border-b border-gray-100 cursor-pointer select-none list-none">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2.5 bg-rose-50 text-[#800020] rounded-xl border border-rose-100 shrink-0">
               <Cpu className="h-5 w-5" />
             </div>
-            <div>
-              <h2 className="text-sm font-extrabold text-gray-900 uppercase tracking-wider flex items-center gap-2">
+            <div className="min-w-0">
+              <h2 className="text-xs sm:text-sm font-extrabold text-gray-900 uppercase tracking-wider flex items-center gap-2 truncate">
                 Pekerjaan Electrical
-                <span className="text-[10px] bg-rose-50 text-[#800020] px-2 py-0.5 rounded-full border border-rose-100">
+                <span className="text-[10px] bg-rose-50 text-[#800020] px-2 py-0.5 rounded-full border border-rose-100 shrink-0">
                   {electricalTasks.length} Tugas
                 </span>
               </h2>
-              <p className="text-[11px] text-gray-500 font-medium">
-                Daftar pekerjaan untuk kategori Electrical. Klik untuk
-                buka/tutup.
+              <p className="text-[11px] text-gray-500 font-medium truncate">
+                Daftar pekerjaan kategori Electrical.
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <Link
               href="/admin/master-pekerjaan?modal=open&kat=ELECTRICAL"
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#800020] hover:bg-[#600018] text-white font-bold text-[11px] shadow-xs transition-all"
+              className="flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-[#800020] hover:bg-[#600018] text-white font-bold text-[11px] shadow-xs transition-all"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Tambah Pekerjaan</span>
+              <span className="hidden sm:inline">Tambah Pekerjaan</span>
+              <span className="inline sm:hidden">Tambah</span>
             </Link>
             <ChevronDown className="h-5 w-5 text-gray-400 transition-transform duration-200 group-open:rotate-180" />
           </div>
         </summary>
 
-        <div className="overflow-x-auto">
+        {/* Desktop Table View */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-gray-100 bg-gray-50/50 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
@@ -277,6 +278,53 @@ export default async function MasterPekerjaanPage({
             </tbody>
           </table>
         </div>
+
+        {/* Mobile Card View */}
+        <div className="block md:hidden divide-y divide-gray-100 text-xs">
+          {electricalTasks.length > 0 ? (
+            electricalTasks.map((item, idx) => (
+              <div
+                key={item.id}
+                className="p-4 flex items-center justify-between gap-3"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-bold text-gray-400">
+                      #{idx + 1}
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-[#800020] text-[10px] font-bold border border-rose-100">
+                      Electrical
+                    </span>
+                  </div>
+                  <p className="font-bold text-gray-900">{item.namaTugas}</p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Link
+                    href={`/admin/master-pekerjaan?editId=${item.id}`}
+                    className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 transition-all border border-gray-200"
+                    title="Edit"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" />
+                  </Link>
+                  <form action={handleDelete}>
+                    <input type="hidden" name="id" value={item.id} />
+                    <button
+                      type="submit"
+                      className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all border border-rose-200/60"
+                      title="Hapus"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </form>
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="text-center py-8 text-gray-400 text-xs font-medium">
+              Belum ada data pekerjaan electrical.
+            </div>
+          )}
+        </div>
       </details>
 
       {/* KATEGORI 2: CAGES (Collapsible) */}
@@ -284,36 +332,38 @@ export default async function MasterPekerjaanPage({
         open
         className="group bg-white rounded-3xl border border-gray-200/80 shadow-xs overflow-hidden"
       >
-        <summary className="flex items-center justify-between px-6 py-5 bg-gradient-to-r from-gray-50 to-white border-b border-gray-100 cursor-pointer select-none list-none">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-rose-50 text-[#800020] rounded-xl border border-rose-100">
+        <summary className="flex items-center justify-between px-4 sm:px-6 py-4 sm:py-5 bg-gradient-to-r from-gray-50 to-white border-b border-gray-100 cursor-pointer select-none list-none">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2.5 bg-rose-50 text-[#800020] rounded-xl border border-rose-100 shrink-0">
               <Layers className="h-5 w-5" />
             </div>
-            <div>
-              <h2 className="text-sm font-extrabold text-gray-900 uppercase tracking-wider flex items-center gap-2">
+            <div className="min-w-0">
+              <h2 className="text-xs sm:text-sm font-extrabold text-gray-900 uppercase tracking-wider flex items-center gap-2 truncate">
                 Pekerjaan Cages
-                <span className="text-[10px] bg-rose-50 text-[#800020] px-2 py-0.5 rounded-full border border-rose-100">
+                <span className="text-[10px] bg-rose-50 text-[#800020] px-2 py-0.5 rounded-full border border-rose-100 shrink-0">
                   {cagesTasks.length} Tugas
                 </span>
               </h2>
-              <p className="text-[11px] text-gray-500 font-medium">
-                Daftar pekerjaan untuk kategori Cages. Klik untuk buka/tutup.
+              <p className="text-[11px] text-gray-500 font-medium truncate">
+                Daftar pekerjaan kategori Cages.
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <Link
               href="/admin/master-pekerjaan?modal=open&kat=CAGES"
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#800020] hover:bg-[#600018] text-white font-bold text-[11px] shadow-xs transition-all"
+              className="flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-[#800020] hover:bg-[#600018] text-white font-bold text-[11px] shadow-xs transition-all"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Tambah Pekerjaan</span>
+              <span className="hidden sm:inline">Tambah Pekerjaan</span>
+              <span className="inline sm:hidden">Tambah</span>
             </Link>
             <ChevronDown className="h-5 w-5 text-gray-400 transition-transform duration-200 group-open:rotate-180" />
           </div>
         </summary>
 
-        <div className="overflow-x-auto">
+        {/* Desktop Table View */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-gray-100 bg-gray-50/50 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
@@ -377,29 +427,75 @@ export default async function MasterPekerjaanPage({
             </tbody>
           </table>
         </div>
+
+        {/* Mobile Card View */}
+        <div className="block md:hidden divide-y divide-gray-100 text-xs">
+          {cagesTasks.length > 0 ? (
+            cagesTasks.map((item, idx) => (
+              <div
+                key={item.id}
+                className="p-4 flex items-center justify-between gap-3"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-bold text-gray-400">
+                      #{idx + 1}
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-[#800020] text-[10px] font-bold border border-rose-100">
+                      Cages
+                    </span>
+                  </div>
+                  <p className="font-bold text-gray-900">{item.namaTugas}</p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Link
+                    href={`/admin/master-pekerjaan?editId=${item.id}`}
+                    className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 transition-all border border-gray-200"
+                    title="Edit"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" />
+                  </Link>
+                  <form action={handleDelete}>
+                    <input type="hidden" name="id" value={item.id} />
+                    <button
+                      type="submit"
+                      className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all border border-rose-200/60"
+                      title="Hapus"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </form>
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="text-center py-8 text-gray-400 text-xs font-medium">
+              Belum ada data pekerjaan cages.
+            </div>
+          )}
+        </div>
       </details>
 
-      {/* KATEGORI 3: VENTILASI (Panel Terpisah per Sub-Kategori, Masing-masing Collapsible) */}
+      {/* KATEGORI 3: VENTILASI (Panel Terpisah per Sub-Kategori) */}
       <div className="bg-white rounded-3xl border border-gray-200/80 shadow-xs overflow-hidden">
-        <div className="px-6 py-5 bg-gradient-to-r from-gray-50 to-white border-b border-gray-100 flex items-center justify-between">
+        <div className="px-4 sm:px-6 py-4 sm:py-5 bg-gradient-to-r from-gray-50 to-white border-b border-gray-100 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-rose-50 text-[#800020] rounded-xl border border-rose-100">
+            <div className="p-2.5 bg-rose-50 text-[#800020] rounded-xl border border-rose-100 shrink-0">
               <Wind className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-sm font-extrabold text-gray-900 uppercase tracking-wider">
+              <h2 className="text-xs sm:text-sm font-extrabold text-gray-900 uppercase tracking-wider">
                 Pekerjaan Ventilasi
               </h2>
               <p className="text-[11px] text-gray-500 font-medium">
-                Daftar pekerjaan untuk kategori Ventilasi berdasarkan
-                sub-kategori.
+                Daftar pekerjaan kategori Ventilasi berdasarkan sub-kategori.
               </p>
             </div>
           </div>
         </div>
 
         {/* Sub-kategori Grid Layout Terpisah */}
-        <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
           {Object.entries(ventilasiSubGroups).map(([subName, tasks]) => (
             <details
               key={subName}
@@ -407,24 +503,24 @@ export default async function MasterPekerjaanPage({
               className="group border border-gray-200/80 rounded-2xl overflow-hidden bg-white shadow-2xs"
             >
               <summary className="flex items-center justify-between px-4 py-3 bg-gray-50 border-b border-gray-100 cursor-pointer select-none list-none">
-                <div className="flex items-center gap-2 text-[#800020]">
+                <div className="flex items-center gap-2 text-[#800020] min-w-0">
                   {subName === "COOLINGPAD" ? (
-                    <Sliders className="h-4 w-4" />
+                    <Sliders className="h-4 w-4 shrink-0" />
                   ) : subName === "KIPAS" ? (
-                    <Wind className="h-4 w-4" />
+                    <Wind className="h-4 w-4 shrink-0" />
                   ) : subName === "CURTAIN" ? (
-                    <Shield className="h-4 w-4" />
+                    <Shield className="h-4 w-4 shrink-0" />
                   ) : (
-                    <Flame className="h-4 w-4" />
+                    <Flame className="h-4 w-4 shrink-0" />
                   )}
-                  <span className="text-xs font-extrabold uppercase tracking-wide text-gray-900 flex items-center gap-2">
-                    {subName}
-                    <span className="text-[9px] bg-rose-50 text-[#800020] px-2 py-0.2 rounded-full border border-rose-100">
+                  <span className="text-xs font-extrabold uppercase tracking-wide text-gray-900 flex items-center gap-2 truncate">
+                    <span className="truncate">{subName}</span>
+                    <span className="text-[9px] bg-rose-50 text-[#800020] px-2 py-0.2 rounded-full border border-rose-100 shrink-0">
                       {tasks.length}
                     </span>
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <Link
                     href={`/admin/master-pekerjaan?modal=open&kat=VENTILASI&sub=${subName}`}
                     className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#800020] hover:bg-[#600018] text-white font-bold text-[10px] shadow-xs transition-all"
@@ -436,7 +532,8 @@ export default async function MasterPekerjaanPage({
                 </div>
               </summary>
 
-              <div className="overflow-x-auto">
+              {/* Desktop Table View inside Sub-group */}
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-gray-100 bg-gray-50/30 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
@@ -498,6 +595,50 @@ export default async function MasterPekerjaanPage({
                   </tbody>
                 </table>
               </div>
+
+              {/* Mobile Card View inside Sub-group */}
+              <div className="block md:hidden divide-y divide-gray-100 text-xs">
+                {tasks.length > 0 ? (
+                  tasks.map((item, idx) => (
+                    <div
+                      key={item.id}
+                      className="p-3.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="space-y-0.5 min-w-0">
+                        <span className="text-[10px] font-bold text-gray-400">
+                          #{idx + 1}
+                        </span>
+                        <p className="font-bold text-gray-800 text-xs">
+                          {item.namaTugas}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Link
+                          href={`/admin/master-pekerjaan?editId=${item.id}`}
+                          className="p-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-600 transition-all border border-gray-200"
+                          title="Edit"
+                        >
+                          <Edit3 className="h-3 w-3" />
+                        </Link>
+                        <form action={handleDelete}>
+                          <input type="hidden" name="id" value={item.id} />
+                          <button
+                            type="submit"
+                            className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all border border-rose-200/60"
+                            title="Hapus"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </form>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-center py-6 text-gray-400 text-[11px] font-medium">
+                    Belum ada data pekerjaan {subName.toLowerCase()}.
+                  </div>
+                )}
+              </div>
             </details>
           ))}
         </div>
@@ -506,16 +647,16 @@ export default async function MasterPekerjaanPage({
       {/* MODAL / POP-UP TAMBAH / EDIT NAMA TUGAS */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
-          <div className="bg-white border border-gray-200 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl">
+          <div className="bg-white border border-gray-200 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl my-auto">
             <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 bg-gradient-to-r from-gray-50 to-white">
-              <h3 className="font-extrabold text-gray-900 text-sm uppercase tracking-wider">
+              <h3 className="font-extrabold text-gray-900 text-sm uppercase tracking-wider truncate pr-2">
                 {editingItem
                   ? "Edit Nama Tugas"
                   : `Tambah Tugas (${defaultKategori}${defaultSubKategori ? ` - ${defaultSubKategori}` : ""})`}
               </h3>
               <Link
                 href="/admin/master-pekerjaan"
-                className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-gray-900 transition-all"
+                className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-gray-900 transition-all shrink-0"
               >
                 <X className="h-4 w-4" />
               </Link>
