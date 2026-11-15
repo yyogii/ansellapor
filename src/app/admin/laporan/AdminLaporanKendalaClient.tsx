@@ -20,7 +20,7 @@ interface LaporanItem {
   id: string;
   tanggalLaporan: string;
   catatanKendala: string;
-  status: string;
+  status: string; // "OPEN" | "PROCESS" | "RESOLVED"
   catatanAdmin?: string | null;
   project?: {
     nama: string;
@@ -37,9 +37,9 @@ interface AdminLaporanKendalaClientProps {
 }
 
 const STATUS_KENDALA_OPTIONS = [
-  "Kendala Masuk",
-  "Tercatat / Diproses",
-  "Clear",
+  { value: "OPEN", label: "OPEN (Kendala Masuk)" },
+  { value: "PROCESS", label: "PROCESS (Diproses)" },
+  { value: "RESOLVED", label: "RESOLVED (Clear)" },
 ];
 
 export default function AdminLaporanKendalaClient({
