@@ -20,7 +20,7 @@ interface LaporanItem {
   id: string;
   tanggalLaporan: string;
   catatanKendala: string;
-  status: string;
+  status: string; // "OPEN" | "PROCESS" | "RESOLVED"
   catatanAdmin?: string | null;
   project?: {
     nama: string;
@@ -36,7 +36,11 @@ interface AdminLaporanKendalaClientProps {
   initialLaporanList?: LaporanItem[];
 }
 
-const STATUS_KENDALA_OPTIONS = ["OPEN", "PROCESS", "RESOLVED"];
+const STATUS_KENDALA_OPTIONS = [
+  { value: "OPEN", label: "OPEN (Kendala Masuk)" },
+  { value: "PROCESS", label: "PROCESS (Diproses)" },
+  { value: "RESOLVED", label: "RESOLVED (Clear)" },
+];
 
 export default function AdminLaporanKendalaClient({
   initialLaporanList = [],
@@ -44,19 +48,16 @@ export default function AdminLaporanKendalaClient({
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
 
-  // State modal edit status
   const [selectedKendala, setSelectedKendala] = useState<LaporanItem | null>(
     null,
   );
-  const [editStatus, setEditStatus] = useState("Kendala Masuk");
+  const [editStatus, setEditStatus] = useState("OPEN");
   const [editCatatanAdmin, setEditCatatanAdmin] = useState("");
   const [isUpdating, setIsUpdating] = useState(false);
 
-  // State Success Modal Custom
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
 
-  // Filter pencarian
   const filteredList = initialLaporanList.filter((item) => {
     const q = searchQuery.toLowerCase();
     const namaProject = item.project?.nama?.toLowerCase() || "";
@@ -102,19 +103,27 @@ export default function AdminLaporanKendalaClient({
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "RESOLVED":
-      case "Clear":
         return "bg-emerald-50 text-emerald-700 border-emerald-200";
       case "PROCESS":
-      case "Tercatat / Diproses":
         return "bg-sky-50 text-sky-700 border-sky-200";
       default:
         return "bg-amber-50 text-amber-700 border-amber-200";
     }
   };
 
+  const formatStatusLabel = (status: string) => {
+    switch (status) {
+      case "RESOLVED":
+        return "Clear / Resolved";
+      case "PROCESS":
+        return "Diproses";
+      default:
+        return "Kendala Masuk (Open)";
+    }
+  };
+
   return (
     <div className="space-y-6 sm:space-y-8 pb-12 font-sans max-w-7xl mx-auto px-3 sm:px-6">
-      {/* ================= HEADER BANNER MODERN MAROON ================= */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#400010] via-[#800020] to-[#200008] p-6 sm:p-8 text-white shadow-xl border border-rose-950/20">
         <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
           <div className="flex items-center gap-4 sm:gap-5">
@@ -145,7 +154,6 @@ export default function AdminLaporanKendalaClient({
         <div className="absolute -right-12 -bottom-12 h-48 w-48 rounded-full bg-rose-500/10 blur-3xl pointer-events-none"></div>
       </div>
 
-      {/* ================= PENCARIAN & FILTER ================= */}
       <div className="bg-white p-4 sm:p-6 rounded-3xl border border-gray-200/80 shadow-xs flex flex-col sm:flex-row justify-between items-center gap-4">
         <div>
           <h2 className="text-sm font-extrabold text-gray-900">
@@ -167,9 +175,7 @@ export default function AdminLaporanKendalaClient({
         </div>
       </div>
 
-      {/* ================= KONTEN UTAMA (TABEL DESKTOP & MOBILE CARD VIEW) ================= */}
       <div className="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-4 sm:p-6 md:p-8 space-y-6">
-        {/* --- DESKTOP TABLE VIEW --- */}
         <div className="hidden lg:block overflow-x-auto rounded-2xl border border-gray-100">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
@@ -247,20 +253,19 @@ export default function AdminLaporanKendalaClient({
                         <span
                           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-black border shadow-2xs ${badgeStatus}`}
                         >
-                          {item.status === "Clear" ||
-                          item.status === "RESOLVED" ? (
+                          {item.status === "RESOLVED" ? (
                             <CheckCircle2 className="h-3.5 w-3.5" />
                           ) : (
                             <Clock className="h-3.5 w-3.5" />
                           )}
-                          {item.status || "Kendala Masuk"}
+                          {formatStatusLabel(item.status)}
                         </span>
                       </td>
                       <td className="py-4 px-4 text-center">
                         <button
                           onClick={() => {
                             setSelectedKendala(item);
-                            setEditStatus(item.status || "Kendala Masuk");
+                            setEditStatus(item.status || "OPEN");
                             setEditCatatanAdmin(item.catatanAdmin || "");
                           }}
                           className="px-3.5 py-2 bg-white hover:bg-[#800020] hover:text-white text-gray-700 border border-gray-200 hover:border-[#800020] rounded-xl text-xs font-black transition shadow-2xs cursor-pointer inline-flex items-center gap-1.5"
@@ -276,7 +281,6 @@ export default function AdminLaporanKendalaClient({
           </table>
         </div>
 
-        {/* --- MOBILE CARD VIEW --- */}
         <div className="block lg:hidden space-y-4">
           {filteredList.length === 0 ? (
             <div className="text-center py-12 text-gray-400 italic font-medium bg-gray-50/50 rounded-2xl border border-dashed border-gray-200">
@@ -310,7 +314,7 @@ export default function AdminLaporanKendalaClient({
                     <span
                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10px] font-black border shadow-2xs shrink-0 ${badgeStatus}`}
                     >
-                      {item.status || "Kendala Masuk"}
+                      {formatStatusLabel(item.status)}
                     </span>
                   </div>
 
@@ -336,7 +340,7 @@ export default function AdminLaporanKendalaClient({
                     <button
                       onClick={() => {
                         setSelectedKendala(item);
-                        setEditStatus(item.status || "Kendala Masuk");
+                        setEditStatus(item.status || "OPEN");
                         setEditCatatanAdmin(item.catatanAdmin || "");
                       }}
                       className="w-full sm:w-auto px-4 py-2 bg-white hover:bg-[#800020] hover:text-white text-gray-700 border border-gray-200 hover:border-[#800020] rounded-xl text-xs font-black transition shadow-2xs cursor-pointer inline-flex items-center justify-center gap-1.5"
@@ -351,7 +355,6 @@ export default function AdminLaporanKendalaClient({
         </div>
       </div>
 
-      {/* ================= MODAL UBAH STATUS KENDALA ================= */}
       {selectedKendala && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white border border-gray-100 w-full max-w-lg rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl relative my-auto animate-in fade-in zoom-in-95 duration-150">
@@ -403,21 +406,24 @@ export default function AdminLaporanKendalaClient({
                   className="w-full bg-white border border-gray-200 rounded-xl px-3.5 py-2.5 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition font-bold cursor-pointer"
                 >
                   {STATUS_KENDALA_OPTIONS.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
                     </option>
                   ))}
                 </select>
                 <p className="text-[10px] text-gray-400 mt-1">
                   Alur:{" "}
                   <code className="text-amber-600 font-bold">
-                    Kendala Masuk
+                    OPEN (Kendala Masuk)
                   </code>{" "}
                   →{" "}
                   <code className="text-sky-600 font-bold">
-                    Tercatat / Diproses
+                    PROCESS (Diproses)
                   </code>{" "}
-                  → <code className="text-emerald-600 font-bold">Clear</code>
+                  →{" "}
+                  <code className="text-emerald-600 font-bold">
+                    RESOLVED (Clear)
+                  </code>
                 </p>
               </div>
 
@@ -457,7 +463,6 @@ export default function AdminLaporanKendalaClient({
         </div>
       )}
 
-      {/* ================= SUCCESS MODAL CUSTOM ================= */}
       <SuccessModal
         isOpen={showSuccessModal}
         onClose={() => setShowSuccessModal(false)}
