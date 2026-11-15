@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 export async function updateKendalaStatus(formData: FormData) {
   try {
     const id = formData.get("id") as string;
-    const status = formData.get("status") as any; // "OPEN" | "PROCESS" | "RESOLVED"
+    const status = formData.get("status") as string; // Menerima tipe String dengan bebas
     const catatanAdmin = (formData.get("catatanAdmin") as string) || null;
 
     if (!id || !status) {
