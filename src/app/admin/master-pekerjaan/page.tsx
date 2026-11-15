@@ -171,7 +171,7 @@ export default async function MasterPekerjaanPage({
           </div>
           <button
             type="submit"
-            className="px-4 sm:px-5 py-2.5 bg-[#800020] hover:bg-[#600018] text-white rounded-xl font-bold text-xs shadow-sm transition-all shrink-0"
+            className="px-4 sm:px-5 py-2.5 bg-[#800020] hover:bg-[#600018] text-white rounded-xl font-bold text-xs shadow-sm transition-all shrink-0 cursor-pointer"
           >
             Cari
           </button>
@@ -255,7 +255,7 @@ export default async function MasterPekerjaanPage({
                           <input type="hidden" name="id" value={item.id} />
                           <button
                             type="submit"
-                            className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all border border-rose-200/60"
+                            className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all border border-rose-200/60 cursor-pointer"
                             title="Hapus"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -285,23 +285,25 @@ export default async function MasterPekerjaanPage({
             electricalTasks.map((item, idx) => (
               <div
                 key={item.id}
-                className="p-4 flex items-center justify-between gap-3"
+                className="p-4 flex items-center justify-between gap-3 bg-white"
               >
-                <div className="space-y-1 min-w-0">
+                <div className="space-y-1.5 min-w-0 pr-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold text-gray-400">
+                    <span className="text-[10px] font-extrabold text-gray-400">
                       #{idx + 1}
                     </span>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-[#800020] text-[10px] font-bold border border-rose-100">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 text-[#800020] text-[10px] font-bold border border-rose-100">
                       Electrical
                     </span>
                   </div>
-                  <p className="font-bold text-gray-900">{item.namaTugas}</p>
+                  <p className="font-bold text-gray-900 text-xs sm:text-sm leading-snug">
+                    {item.namaTugas}
+                  </p>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   <Link
                     href={`/admin/master-pekerjaan?editId=${item.id}`}
-                    className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 transition-all border border-gray-200"
+                    className="p-2.5 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-600 transition-all border border-gray-200 shadow-2xs"
                     title="Edit"
                   >
                     <Edit3 className="h-3.5 w-3.5" />
@@ -310,7 +312,7 @@ export default async function MasterPekerjaanPage({
                     <input type="hidden" name="id" value={item.id} />
                     <button
                       type="submit"
-                      className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all border border-rose-200/60"
+                      className="p-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all border border-rose-200/60 shadow-2xs cursor-pointer"
                       title="Hapus"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -320,7 +322,7 @@ export default async function MasterPekerjaanPage({
               </div>
             ))
           ) : (
-            <div className="text-center py-8 text-gray-400 text-xs font-medium">
+            <div className="text-center py-8 text-gray-400 text-xs font-medium italic">
               Belum ada data pekerjaan electrical.
             </div>
           )}
@@ -404,7 +406,7 @@ export default async function MasterPekerjaanPage({
                           <input type="hidden" name="id" value={item.id} />
                           <button
                             type="submit"
-                            className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all border border-rose-200/60"
+                            className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all border border-rose-200/60 cursor-pointer"
                             title="Hapus"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -434,23 +436,25 @@ export default async function MasterPekerjaanPage({
             cagesTasks.map((item, idx) => (
               <div
                 key={item.id}
-                className="p-4 flex items-center justify-between gap-3"
+                className="p-4 flex items-center justify-between gap-3 bg-white"
               >
-                <div className="space-y-1 min-w-0">
+                <div className="space-y-1.5 min-w-0 pr-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold text-gray-400">
+                    <span className="text-[10px] font-extrabold text-gray-400">
                       #{idx + 1}
                     </span>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-[#800020] text-[10px] font-bold border border-rose-100">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 text-[#800020] text-[10px] font-bold border border-rose-100">
                       Cages
                     </span>
                   </div>
-                  <p className="font-bold text-gray-900">{item.namaTugas}</p>
+                  <p className="font-bold text-gray-900 text-xs sm:text-sm leading-snug">
+                    {item.namaTugas}
+                  </p>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   <Link
                     href={`/admin/master-pekerjaan?editId=${item.id}`}
-                    className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 transition-all border border-gray-200"
+                    className="p-2.5 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-600 transition-all border border-gray-200 shadow-2xs"
                     title="Edit"
                   >
                     <Edit3 className="h-3.5 w-3.5" />
@@ -459,7 +463,7 @@ export default async function MasterPekerjaanPage({
                     <input type="hidden" name="id" value={item.id} />
                     <button
                       type="submit"
-                      className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all border border-rose-200/60"
+                      className="p-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all border border-rose-200/60 shadow-2xs cursor-pointer"
                       title="Hapus"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -469,7 +473,7 @@ export default async function MasterPekerjaanPage({
               </div>
             ))
           ) : (
-            <div className="text-center py-8 text-gray-400 text-xs font-medium">
+            <div className="text-center py-8 text-gray-400 text-xs font-medium italic">
               Belum ada data pekerjaan cages.
             </div>
           )}
@@ -572,7 +576,7 @@ export default async function MasterPekerjaanPage({
                                 />
                                 <button
                                   type="submit"
-                                  className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all border border-rose-200/60"
+                                  className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all border border-rose-200/60 cursor-pointer"
                                   title="Hapus"
                                 >
                                   <Trash2 className="h-3 w-3" />
@@ -602,20 +606,20 @@ export default async function MasterPekerjaanPage({
                   tasks.map((item, idx) => (
                     <div
                       key={item.id}
-                      className="p-3.5 flex items-center justify-between gap-3"
+                      className="p-3.5 flex items-center justify-between gap-3 bg-white"
                     >
-                      <div className="space-y-0.5 min-w-0">
-                        <span className="text-[10px] font-bold text-gray-400">
+                      <div className="space-y-0.5 min-w-0 pr-2">
+                        <span className="text-[10px] font-extrabold text-gray-400">
                           #{idx + 1}
                         </span>
-                        <p className="font-bold text-gray-800 text-xs">
+                        <p className="font-bold text-gray-800 text-xs leading-snug">
                           {item.namaTugas}
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <Link
                           href={`/admin/master-pekerjaan?editId=${item.id}`}
-                          className="p-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-600 transition-all border border-gray-200"
+                          className="p-2 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-600 transition-all border border-gray-200 shadow-2xs"
                           title="Edit"
                         >
                           <Edit3 className="h-3 w-3" />
@@ -624,7 +628,7 @@ export default async function MasterPekerjaanPage({
                           <input type="hidden" name="id" value={item.id} />
                           <button
                             type="submit"
-                            className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all border border-rose-200/60"
+                            className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all border border-rose-200/60 shadow-2xs cursor-pointer"
                             title="Hapus"
                           >
                             <Trash2 className="h-3 w-3" />
@@ -634,7 +638,7 @@ export default async function MasterPekerjaanPage({
                     </div>
                   ))
                 ) : (
-                  <div className="text-center py-6 text-gray-400 text-[11px] font-medium">
+                  <div className="text-center py-6 text-gray-400 text-[11px] font-medium italic">
                     Belum ada data pekerjaan {subName.toLowerCase()}.
                   </div>
                 )}
@@ -701,7 +705,7 @@ export default async function MasterPekerjaanPage({
                 </Link>
                 <button
                   type="submit"
-                  className="flex items-center gap-2 px-6 py-3 rounded-2xl bg-[#800020] hover:bg-[#600018] text-white font-bold transition-all shadow-md shadow-rose-950/20"
+                  className="flex items-center gap-2 px-6 py-3 rounded-2xl bg-[#800020] hover:bg-[#600018] text-white font-bold transition-all shadow-md shadow-rose-950/20 cursor-pointer"
                 >
                   <Save className="h-4 w-4" />
                   <span>Simpan Tugas</span>
