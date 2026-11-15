@@ -177,7 +177,7 @@ model LaporanKendala {
   lokasi         String
   tanggalLaporan DateTime      @default(now())
   catatanKendala String
-  status         StatusKendala @default(OPEN)
+  status         String        @default("Kendala Masuk") // <-- Diubah dari StatusKendala ke String
 
   // Catatan / Respon Admin
   catatanAdmin   String?       
