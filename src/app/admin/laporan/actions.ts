@@ -2,16 +2,20 @@
 
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
+import { StatusKendala } from "@prisma/client";
 
 export async function updateKendalaStatus(formData: FormData) {
   try {
     const id = formData.get("id") as string;
-    const status = formData.get("status") as string; // Menerima tipe String dengan bebas
+    const statusStr = formData.get("status") as string;
     const catatanAdmin = (formData.get("catatanAdmin") as string) || null;
 
-    if (!id || !status) {
+    if (!id || !statusStr) {
       return { success: false, error: "ID dan Status wajib diisi!" };
     }
+
+    // Pastikan casting ke tipe StatusKendala enum
+    const status = statusStr as StatusKendala;
 
     await db.laporanKendala.update({
       where: { id },
