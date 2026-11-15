@@ -20,7 +20,7 @@ interface LaporanItem {
   id: string;
   tanggalLaporan: string;
   catatanKendala: string;
-  status: string; // "OPEN" | "PROCESS" | "RESOLVED"
+  status: string; // "OPEN" | "PROGRESS" | "RESOLVED"
   catatanAdmin?: string | null;
   project?: {
     nama: string;
@@ -38,7 +38,7 @@ interface AdminLaporanKendalaClientProps {
 
 const STATUS_KENDALA_OPTIONS = [
   { value: "OPEN", label: "OPEN (Kendala Masuk)" },
-  { value: "PROCESS", label: "PROCESS (Diproses)" },
+  { value: "PROGRESS", label: "PROGRESS (Diproses)" },
   { value: "RESOLVED", label: "RESOLVED (Clear)" },
 ];
 
@@ -104,7 +104,7 @@ export default function AdminLaporanKendalaClient({
     switch (status) {
       case "RESOLVED":
         return "bg-emerald-50 text-emerald-700 border-emerald-200";
-      case "PROCESS":
+      case "PROGRESS":
         return "bg-sky-50 text-sky-700 border-sky-200";
       default:
         return "bg-amber-50 text-amber-700 border-amber-200";
@@ -115,7 +115,7 @@ export default function AdminLaporanKendalaClient({
     switch (status) {
       case "RESOLVED":
         return "Clear / Resolved";
-      case "PROCESS":
+      case "PROGRESS":
         return "Diproses";
       default:
         return "Kendala Masuk (Open)";
@@ -418,7 +418,7 @@ export default function AdminLaporanKendalaClient({
                   </code>{" "}
                   →{" "}
                   <code className="text-sky-600 font-bold">
-                    PROCESS (Diproses)
+                    PROGRESS (Diproses)
                   </code>{" "}
                   →{" "}
                   <code className="text-emerald-600 font-bold">

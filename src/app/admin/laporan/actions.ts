@@ -14,7 +14,6 @@ export async function updateKendalaStatus(formData: FormData) {
       return { success: false, error: "ID dan Status wajib diisi!" };
     }
 
-    // Pastikan casting ke tipe StatusKendala enum
     const status = statusStr as StatusKendala;
 
     await db.laporanKendala.update({
