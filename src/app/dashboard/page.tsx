@@ -1,6 +1,6 @@
 // DASHBOARD TEKNISI
 // LIGHT MODE - MAROON & CLEAN PROFESSIONAL
-// Dengan mascot ayam teknisi pada banner
+// Target pekerjaan mengikuti input Admin per kategori/subkategori
 
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -49,6 +49,7 @@ export default async function DashboardPage() {
 
     // ============================================================
     // MASTER PEKERJAAN BERDASARKAN DIVISI
+    // Mengambil targetHari dan tanggalMulai dari input Admin
     // ============================================================
 
     if (projectAktif) {
@@ -57,6 +58,11 @@ export default async function DashboardPage() {
           projectId: projectAktif.id,
           kategori: (divisiTeknisi as any) || undefined,
         },
+        orderBy: [
+          { kategori: "asc" },
+          { subKategori: "asc" },
+          { namaTugas: "asc" },
+        ],
       });
     }
 
@@ -88,24 +94,29 @@ export default async function DashboardPage() {
 
       kendalaAktif = await db.laporanKendala.findFirst({
         where: {
-          ...(teknisiId
+          teknisiId: teknisiId,
+          status: {
+            in: ["OPEN", "IN_PROGRESS"],
+          },
+          ...(projectAktif
             ? {
-                teknisiId: teknisiId,
+                projectId: projectAktif.id,
               }
             : {}),
         },
-        orderBy: [
-          {
-            tanggalLaporan: "desc",
-          },
-        ],
+        orderBy: {
+          tanggalLaporan: "desc",
+        },
       });
 
-      // Fallback berdasarkan project
+      // Fallback berdasarkan project jika tidak ditemukan
       if (!kendalaAktif && projectAktif) {
         kendalaAktif = await db.laporanKendala.findFirst({
           where: {
             projectId: projectAktif.id,
+            status: {
+              in: ["OPEN", "IN_PROGRESS"],
+            },
           },
           orderBy: {
             tanggalLaporan: "desc",
@@ -118,26 +129,36 @@ export default async function DashboardPage() {
   }
 
   // ============================================================
-  // HARI KERJA
+  // HARI KERJA BERDASARKAN LAPORAN
+  // Hanya untuk informasi dashboard, bukan target pekerjaan
   // ============================================================
 
   const totalHariKerja = laporanList.length;
-
   const dayKe = totalHariKerja > 0 ? totalHariKerja : 1;
 
   // ============================================================
   // LAPORAN HARI INI
   // ============================================================
 
-  const todayStr = new Date().toISOString().split("T")[0];
+  const sekarang = new Date();
+
+  const todayStr = [
+    sekarang.getFullYear(),
+    String(sekarang.getMonth() + 1).padStart(2, "0"),
+    String(sekarang.getDate()).padStart(2, "0"),
+  ].join("-");
 
   const laporanHariIni = laporanList.find((laporan: any) => {
     try {
-      const tanggal = new Date(laporan.tanggalLaporan)
-        .toISOString()
-        .split("T")[0];
+      const tanggal = new Date(laporan.tanggalLaporan);
 
-      return tanggal === todayStr;
+      const tanggalStr = [
+        tanggal.getFullYear(),
+        String(tanggal.getMonth() + 1).padStart(2, "0"),
+        String(tanggal.getDate()).padStart(2, "0"),
+      ].join("-");
+
+      return tanggalStr === todayStr;
     } catch {
       return false;
     }
@@ -153,7 +174,7 @@ export default async function DashboardPage() {
   const activeLaporan = laporanHariIni || laporanTerakhir;
 
   // ============================================================
-  // HITUNG PROGRESS
+  // HITUNG PROGRESS PEKERJAAN
   // ============================================================
 
   const masterIdsDivisi = new Set(
@@ -175,13 +196,12 @@ export default async function DashboardPage() {
     }
   });
 
-  const totalTugasDivisi =
-    masterPekerjaanList.length > 0 ? masterPekerjaanList.length : 1;
+  const totalTugasDivisi = masterPekerjaanList.length;
 
-  const overallProgress = Math.min(
-    100,
-    Math.round((selesaiIds.size / totalTugasDivisi) * 100),
-  );
+  const overallProgress =
+    totalTugasDivisi > 0
+      ? Math.min(100, Math.round((selesaiIds.size / totalTugasDivisi) * 100))
+      : 0;
 
   // ============================================================
   // PROGRESS SUB KATEGORI
@@ -259,7 +279,7 @@ export default async function DashboardPage() {
 
             cumulativePercent +=
               sub.persentase > 0
-                ? (sub.persentase / 100) * 100
+                ? sub.persentase
                 : (1 / progressPerSubKategori.length) * 100;
 
             const color = chartColors[idx % chartColors.length];
@@ -270,19 +290,90 @@ export default async function DashboardPage() {
       : "#e2e8f0 0% 100%";
 
   // ============================================================
-  // TARGET PROJECT
+  // TARGET PEKERJAAN DARI INPUT ADMIN
+  // Sumber: MasterPekerjaanProject
   // ============================================================
 
-  const targetHari = Number(projectAktif?.targetHari) || 0;
+  const targetMap = new Map<
+    string,
+    {
+      nama: string;
+      kategori: string;
+      targetHari: number;
+      tanggalMulai: Date | null;
+    }
+  >();
 
-  const targetProgress =
-    targetHari > 0 ? Math.min(100, Math.round((dayKe / targetHari) * 100)) : 0;
+  masterPekerjaanList.forEach((item: any) => {
+    const kategori = item.kategori || "UMUM";
+    const subKategori = item.subKategori || "";
+    const key = `${kategori}-${subKategori || kategori}`;
+
+    // Setiap kategori/subkategori hanya ditampilkan sekali
+    if (!targetMap.has(key)) {
+      targetMap.set(key, {
+        nama: subKategori || kategori,
+        kategori,
+        targetHari: Number(item.targetHari) || 0,
+        tanggalMulai: item.tanggalMulai ? new Date(item.tanggalMulai) : null,
+      });
+    }
+  });
+
+  // Menghitung waktu berjalan berdasarkan tanggal kalender
+  const hariIniUTC = Date.UTC(
+    sekarang.getFullYear(),
+    sekarang.getMonth(),
+    sekarang.getDate(),
+  );
+
+  const targetPekerjaanList = Array.from(targetMap.values()).map((item) => {
+    let hariBerjalan = 0;
+
+    if (item.tanggalMulai) {
+      const tanggalMulaiUTC = Date.UTC(
+        item.tanggalMulai.getFullYear(),
+        item.tanggalMulai.getMonth(),
+        item.tanggalMulai.getDate(),
+      );
+
+      const selisihHari = Math.floor(
+        (hariIniUTC - tanggalMulaiUTC) / (1000 * 60 * 60 * 24),
+      );
+
+      hariBerjalan = Math.max(0, selisihHari + 1);
+    }
+
+    const targetHari = item.targetHari;
+
+    const targetProgress =
+      targetHari > 0
+        ? Math.min(100, Math.round((hariBerjalan / targetHari) * 100))
+        : 0;
+
+    const sisaHari = targetHari - hariBerjalan;
+
+    return {
+      ...item,
+      hariBerjalan,
+      targetProgress,
+      sisaHari,
+      terlambat: targetHari > 0 && sisaHari < 0,
+      tanggalMulaiLabel: item.tanggalMulai
+        ? item.tanggalMulai.toLocaleDateString("id-ID", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          })
+        : "Belum ditentukan",
+    };
+  });
 
   // ============================================================
   // TANGGAL SEKARANG
   // ============================================================
 
-  const tanggalSekarang = new Date().toLocaleDateString("id-ID", {
+  const tanggalSekarang = sekarang.toLocaleDateString("id-ID", {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -297,23 +388,19 @@ export default async function DashboardPage() {
       <style>
         {`
           @keyframes ansellMascotFloat {
-            0%,
-            100% {
+            0%, 100% {
               transform: translateY(0px) rotate(0deg);
             }
-
             50% {
               transform: translateY(-9px) rotate(-1deg);
             }
           }
 
           @keyframes ansellGlowPulse {
-            0%,
-            100% {
+            0%, 100% {
               opacity: 0.35;
               transform: scale(1);
             }
-
             50% {
               opacity: 0.6;
               transform: scale(1.08);
@@ -342,12 +429,10 @@ export default async function DashboardPage() {
           ======================================================== */}
 
           <div className="group relative isolate min-h-[320px] overflow-hidden rounded-[30px] border border-[#800020]/30 bg-gradient-to-br from-[#43000F] via-[#800020] to-[#43000F] px-6 py-7 text-white shadow-[0_22px_60px_rgba(128,0,32,0.20)] sm:px-8 sm:py-8 lg:min-h-[315px]">
-            {/* Background glow */}
             <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-rose-300/10 blur-3xl" />
 
             <div className="pointer-events-none absolute -bottom-32 right-[20%] h-72 w-72 rounded-full bg-red-300/10 blur-3xl" />
 
-            {/* Grid pattern */}
             <div
               className="pointer-events-none absolute inset-0 opacity-[0.055]"
               style={{
@@ -359,29 +444,23 @@ export default async function DashboardPage() {
               }}
             />
 
-            {/* Decorative circles */}
             <div className="pointer-events-none absolute right-[19%] top-1/2 hidden h-[270px] w-[270px] -translate-y-1/2 rounded-full border border-white/[0.08] lg:block" />
 
             <div className="pointer-events-none absolute right-[21%] top-1/2 hidden h-[205px] w-[205px] -translate-y-1/2 rounded-full border border-white/[0.06] lg:block" />
 
             <div className="pointer-events-none absolute right-[24%] top-1/2 hidden h-[145px] w-[145px] -translate-y-1/2 rounded-full border border-white/[0.05] lg:block" />
 
-            {/* ======================================================
-                LEFT CONTENT
-            ====================================================== */}
+            {/* LEFT CONTENT */}
 
-            <div className="relative z-30 max-w-[63%] space-y-4 lg:max-w-[61%]">
-              {/* Badge */}
+            <div className="relative z-30 max-w-full space-y-4 sm:max-w-[63%] lg:max-w-[61%]">
               <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-rose-100 shadow-sm backdrop-blur-md">
                 <span className="relative flex h-2 w-2">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-75" />
-
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
                 </span>
                 Dashboard Teknisi
               </div>
 
-              {/* Greeting */}
               <div>
                 <p className="mb-1 text-xs font-semibold text-rose-200">
                   Selamat Datang,
@@ -402,7 +481,6 @@ export default async function DashboardPage() {
                 </div>
               </div>
 
-              {/* Quote */}
               <div className="flex items-start gap-3">
                 <div className="mt-1 h-8 w-1 rounded-full bg-rose-300/70" />
 
@@ -411,12 +489,9 @@ export default async function DashboardPage() {
                 </p>
               </div>
 
-              {/* ====================================================
-                  PROJECT + DATE
-              ==================================================== */}
+              {/* PROJECT + DATE */}
 
               <div className="flex max-w-[640px] flex-wrap gap-3 pt-1">
-                {/* Project */}
                 <div className="flex min-w-[220px] items-center gap-3 rounded-2xl border border-white/10 bg-black/15 px-3 py-2.5 shadow-sm backdrop-blur-md transition-all duration-300 hover:bg-black/20">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/10">
                     <MapPin className="h-4 w-4 text-rose-200" />
@@ -437,7 +512,6 @@ export default async function DashboardPage() {
                   </div>
                 </div>
 
-                {/* Date */}
                 <div className="flex min-w-[205px] items-center gap-3 rounded-2xl border border-white/10 bg-black/15 px-3 py-2.5 shadow-sm backdrop-blur-md transition-all duration-300 hover:bg-black/20">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/10">
                     <Calendar className="h-4 w-4 text-rose-200" />
@@ -460,15 +534,11 @@ export default async function DashboardPage() {
               </div>
             </div>
 
-            {/* ======================================================
-                MASCOT AYAM TEKNISI
-            ====================================================== */}
+            {/* MASCOT AYAM TEKNISI */}
 
             <div className="pointer-events-none absolute bottom-[-48px] right-[-20px] z-10 hidden w-[330px] lg:block xl:w-[395px]">
-              {/* Glow mascot */}
               <div className="ansell-mascot-glow absolute left-1/2 top-[45%] h-[230px] w-[230px] -translate-x-1/2 rounded-full bg-red-300/20 blur-3xl" />
 
-              {/* Mascot image */}
               <img
                 src="/ayam-teknisi.png"
                 alt="Maskot Teknisi ANSELLAPOR"
@@ -476,9 +546,7 @@ export default async function DashboardPage() {
               />
             </div>
 
-            {/* ======================================================
-                STATUS FLOATING CARD
-            ====================================================== */}
+            {/* STATUS FLOATING CARD */}
 
             <div className="absolute bottom-6 right-6 z-30 hidden rounded-2xl border border-white/10 bg-black/20 px-4 py-3 shadow-xl backdrop-blur-md xl:block">
               <div className="flex items-center gap-3">
@@ -496,11 +564,8 @@ export default async function DashboardPage() {
               </div>
             </div>
 
-            {/* Decorative floating dots */}
             <div className="absolute right-[34%] top-10 hidden h-2 w-2 rounded-full bg-rose-300/50 lg:block" />
-
             <div className="absolute right-[28%] bottom-12 hidden h-1.5 w-1.5 rounded-full bg-white/30 lg:block" />
-
             <div className="absolute right-[38%] bottom-20 hidden h-1 w-1 rounded-full bg-white/30 lg:block" />
           </div>
 
@@ -509,7 +574,8 @@ export default async function DashboardPage() {
           ======================================================== */}
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            {/* Quick Input */}
+            {/* QUICK INPUT */}
+
             <Link
               href="/dashboard/input"
               className="group relative flex overflow-hidden rounded-[26px] border border-slate-200/80 bg-white p-6 shadow-[0_12px_35px_rgba(15,23,42,0.045)] transition-all duration-300 hover:-translate-y-0.5 hover:border-[#800020]/30 hover:shadow-[0_18px_40px_rgba(128,0,32,0.10)]"
@@ -543,7 +609,8 @@ export default async function DashboardPage() {
               </div>
             </Link>
 
-            {/* Progress summary */}
+            {/* PROGRESS SUMMARY */}
+
             <div className="rounded-[26px] border border-slate-200/80 bg-white p-6 shadow-[0_12px_35px_rgba(15,23,42,0.045)] lg:col-span-2">
               <div className="flex items-center justify-between gap-4">
                 <div>
@@ -587,9 +654,7 @@ export default async function DashboardPage() {
           ======================================================== */}
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            {/* ======================================================
-                PROGRESS PER SUB KATEGORI
-            ====================================================== */}
+            {/* PROGRESS PER SUB KATEGORI */}
 
             <div className="flex flex-col justify-between space-y-6 rounded-[28px] border border-slate-200/80 bg-white p-6 shadow-[0_12px_35px_rgba(15,23,42,0.045)] sm:p-8 lg:col-span-2">
               <div>
@@ -612,7 +677,8 @@ export default async function DashboardPage() {
                 </div>
 
                 <div className="grid grid-cols-1 items-center gap-8 pt-7 md:grid-cols-12">
-                  {/* Donut */}
+                  {/* DONUT */}
+
                   <div className="flex flex-col items-center justify-center md:col-span-4">
                     <div
                       className="relative flex h-40 w-40 items-center justify-center rounded-full shadow-inner"
@@ -636,7 +702,8 @@ export default async function DashboardPage() {
                     </div>
                   </div>
 
-                  {/* Progress List */}
+                  {/* PROGRESS LIST */}
+
                   <div className="space-y-5 md:col-span-8">
                     <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">
                       Progress pekerjaan
@@ -687,7 +754,8 @@ export default async function DashboardPage() {
                 </div>
               </div>
 
-              {/* Small summary */}
+              {/* SMALL SUMMARY */}
+
               {progressPerSubKategori.length > 0 && (
                 <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-5 sm:grid-cols-4">
                   {progressPerSubKategori.map((sub) => (
@@ -708,52 +776,156 @@ export default async function DashboardPage() {
               )}
             </div>
 
-            {/* ======================================================
-                RIGHT SIDE
-            ====================================================== */}
+            {/* RIGHT SIDE */}
 
             <div className="space-y-6">
-              {/* Target */}
+              {/* ==================================================
+                  TARGET PEKERJAAN - DATA INPUT ADMIN
+              ================================================== */}
+
               <div className="space-y-4 rounded-[26px] border border-slate-200/80 bg-white p-6 shadow-[0_12px_35px_rgba(15,23,42,0.045)]">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                  <h2 className="text-xs font-black uppercase tracking-wider text-[#800020]">
-                    Target Pekerjaan
-                  </h2>
+                  <div>
+                    <h2 className="text-xs font-black uppercase tracking-wider text-[#800020]">
+                      Target Pekerjaan
+                    </h2>
+
+                    <p className="mt-1 text-[10px] text-slate-400">
+                      Target yang ditentukan Administrator
+                    </p>
+                  </div>
 
                   <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[9px] font-black text-[#800020]">
-                    Day ke-{dayKe}
+                    {targetPekerjaanList.length} Kategori
                   </span>
                 </div>
 
-                <div>
-                  <p className="text-[10px] font-medium text-slate-500">
-                    Target Penyelesaian
-                  </p>
+                {targetPekerjaanList.length > 0 ? (
+                  <div className="space-y-4">
+                    {targetPekerjaanList.map((item, index) => (
+                      <div
+                        key={`${item.kategori}-${item.nama}`}
+                        className="space-y-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-4"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                              Target {index + 1}
+                            </p>
 
-                  <p className="mt-1 text-xl font-black text-slate-900">
-                    {targetHari > 0
-                      ? `${targetHari} Hari Kerja`
-                      : "Belum ditentukan"}
-                  </p>
-                </div>
+                            <h3 className="mt-1 text-sm font-black text-slate-900">
+                              {item.nama}
+                            </h3>
+                          </div>
 
-                <div className="h-2.5 overflow-hidden rounded-full border border-slate-100 bg-slate-100">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#800020] to-rose-600 transition-all duration-700"
-                    style={{
-                      width: `${targetProgress}%`,
-                    }}
-                  />
-                </div>
+                          <span
+                            className={`shrink-0 rounded-full px-2.5 py-1 text-[9px] font-bold ${
+                              !item.tanggalMulai
+                                ? "bg-slate-100 text-slate-500"
+                                : item.hariBerjalan === 0
+                                  ? "bg-blue-50 text-blue-700"
+                                  : item.terlambat
+                                    ? "bg-red-50 text-red-700"
+                                    : "bg-emerald-50 text-emerald-700"
+                            }`}
+                          >
+                            {!item.tanggalMulai
+                              ? "Belum Ada Jadwal"
+                              : item.hariBerjalan === 0
+                                ? "Belum Dimulai"
+                                : item.terlambat
+                                  ? "Melewati Target"
+                                  : "Berjalan"}
+                          </span>
+                        </div>
 
-                <div className="flex items-center justify-between text-[10px] font-medium text-slate-400">
-                  <span>Hari ke-{dayKe}</span>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <p className="text-[9px] font-medium text-slate-400">
+                              Target Admin
+                            </p>
 
-                  <span>{targetProgress}% waktu berjalan</span>
-                </div>
+                            <p className="mt-1 text-base font-black text-slate-900">
+                              {item.targetHari > 0
+                                ? `${item.targetHari} Hari`
+                                : "-"}
+                            </p>
+                          </div>
+
+                          <div>
+                            <p className="text-[9px] font-medium text-slate-400">
+                              Tanggal Mulai
+                            </p>
+
+                            <p className="mt-1 text-xs font-bold text-slate-700">
+                              {item.tanggalMulaiLabel}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="h-2 overflow-hidden rounded-full bg-slate-200">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-[#800020] to-rose-600 transition-all duration-700"
+                              style={{
+                                width: `${item.targetProgress}%`,
+                              }}
+                            />
+                          </div>
+
+                          <div className="flex items-center justify-between text-[9px] font-semibold">
+                            <span className="text-slate-500">
+                              {item.tanggalMulai
+                                ? `Hari ke-${item.hariBerjalan}`
+                                : "Menunggu tanggal mulai"}
+                            </span>
+
+                            <span className="text-[#800020]">
+                              {item.targetProgress}% waktu berjalan
+                            </span>
+                          </div>
+                        </div>
+
+                        {item.targetHari > 0 && item.tanggalMulai && (
+                          <div
+                            className={`rounded-xl px-3 py-2 text-[10px] font-semibold ${
+                              item.terlambat
+                                ? "bg-red-50 text-red-700"
+                                : item.sisaHari === 0
+                                  ? "bg-amber-50 text-amber-700"
+                                  : "bg-rose-50 text-[#800020]"
+                            }`}
+                          >
+                            {item.terlambat
+                              ? `Melewati target ${Math.abs(item.sisaHari)} hari`
+                              : item.sisaHari === 0
+                                ? "Hari ini merupakan batas target"
+                                : `Sisa ${item.sisaHari} hari dari target`}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center">
+                    <Calendar className="mx-auto h-8 w-8 text-slate-300" />
+
+                    <p className="mt-3 text-xs font-bold text-slate-600">
+                      Target pekerjaan belum tersedia
+                    </p>
+
+                    <p className="mt-1 text-[10px] text-slate-400">
+                      Target akan muncul setelah Admin menginput kategori
+                      pekerjaan pada project.
+                    </p>
+                  </div>
+                )}
               </div>
 
-              {/* Kendala */}
+              {/* ==================================================
+                  KENDALA AKTIF
+              ================================================== */}
+
               <div className="space-y-3 rounded-[26px] border border-slate-200/80 bg-white p-6 shadow-[0_12px_35px_rgba(15,23,42,0.045)]">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                   <h2 className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-[#800020]">
@@ -820,15 +992,10 @@ export default async function DashboardPage() {
                   <thead>
                     <tr className="border-b border-slate-200 text-[9px] font-black uppercase tracking-wider text-slate-500">
                       <th className="px-3 py-3">No</th>
-
                       <th className="px-3 py-3">Tanggal</th>
-
                       <th className="px-3 py-3">Jenis Pekerjaan</th>
-
                       <th className="px-3 py-3">Status</th>
-
                       <th className="px-3 py-3">Tenaga Bantu</th>
-
                       <th className="px-3 py-3 text-right">Progress</th>
                     </tr>
                   </thead>
@@ -906,9 +1073,7 @@ export default async function DashboardPage() {
               </div>
             </div>
 
-            {/* ======================================================
-                DOKUMENTASI
-            ====================================================== */}
+            {/* DOKUMENTASI */}
 
             <div className="flex flex-col justify-between space-y-4 rounded-[28px] border border-slate-200/80 bg-white p-6 shadow-[0_12px_35px_rgba(15,23,42,0.045)] sm:p-8">
               <div>
