@@ -23,6 +23,26 @@ const DIVISIONS = ["ELECTRICAL", "VENTILASI", "CAGES"] as const;
 type FilterStatus = "ALL" | "AKTIF" | "TIDAK_AKTIF" | "SELESAI";
 type SortMode = "PRIORITY_ACTIVE" | "PROGRESS_DESC" | "DEADLINE_ASC";
 
+interface EnrichedProject {
+  raw: any;
+  category: "AKTIF" | "TIDAK_AKTIF" | "SELESAI";
+  statusLabel: string;
+  progress: {
+    electrical: number;
+    ventilasi: number;
+    cages: number;
+    total: number;
+  };
+  teknisi: {
+    total: number;
+    electrical: number;
+    ventilasi: number;
+    cages: number;
+    shortText: string;
+  };
+  targetDate: any;
+}
+
 function normalize(value: unknown) {
   return String(value ?? "")
     .trim()
@@ -45,6 +65,7 @@ function resolveProjectCategory(
 
   if (
     rawStatus.includes("TIDAK AKTIF") ||
+    rawStatus.includes("TIDAK_AKTIF") ||
     rawStatus.includes("NONAKTIF") ||
     rawStatus.includes("INACTIVE") ||
     rawStatus.includes("HOLD") ||
@@ -195,7 +216,7 @@ export default function AdminProjectDashboardClient({
   const [sortMode, setSortMode] = useState<SortMode>("PRIORITY_ACTIVE");
   const [searchQuery, setSearchQuery] = useState("");
 
-  const enrichedProjects = useMemo(() => {
+  const enrichedProjects: EnrichedProject[] = useMemo(() => {
     return projects.map((proj) => {
       const category = resolveProjectCategory(proj);
       const statusLabel = getDisplayStatusLabel(proj, category);
@@ -246,7 +267,7 @@ export default function AdminProjectDashboardClient({
     const categoryRank: Record<"AKTIF" | "TIDAK_AKTIF" | "SELESAI", number> = {
       AKTIF: 1,
       TIDAK_AKTIF: 2,
-      SELESAI: 3, // Selalu ditempatkan di bawah pada urutan default
+      SELESAI: 3, // Selalu ditempatkan di bawah pada urutan prioritas
     };
 
     return [...filtered].sort((a, b) => {
@@ -260,7 +281,6 @@ export default function AdminProjectDashboardClient({
       }
 
       if (sortMode === "PROGRESS_DESC") {
-        // Selesai tetap di bawah kecuali user memfilter khusus SELESAI
         if (statusFilter === "ALL") {
           const rankDiff = categoryRank[a.category] - categoryRank[b.category];
           if (rankDiff !== 0) return rankDiff;
@@ -296,7 +316,6 @@ export default function AdminProjectDashboardClient({
       year: "numeric",
     });
 
-    // Header Banner Maroon Ansellapor
     doc.setFillColor(128, 0, 32);
     doc.rect(0, 0, 297, 26, "F");
 
@@ -315,12 +334,17 @@ export default function AdminProjectDashboardClient({
 
     const tableRows = filteredAndSortedProjects.map((item, idx) => {
       const quotation = item.raw.quotationNumber || item.raw.qty || "-";
+      const statusText =
+        item.category === "SELESAI"
+          ? `Selesai (${item.statusLabel})`
+          : item.statusLabel;
+
       return [
         idx + 1,
         item.raw.nama || "-",
         item.raw.lokasi || "-",
         quotation,
-        item.statusLabel,
+        statusText,
         `${item.progress.total}%`,
         `Elec: ${item.progress.electrical}% | Vent: ${item.progress.ventilasi}% | Cage: ${item.progress.cages}%`,
         formatDateId(item.targetDate),
@@ -369,9 +393,7 @@ export default function AdminProjectDashboardClient({
     );
   };
 
-  const handleDownloadSingleProjectPdf = (
-    item: (typeof enrichedProjects)[number],
-  ) => {
+  const handleDownloadSingleProjectPdf = (item: EnrichedProject) => {
     const proj = item.raw;
     const doc = new jsPDF({
       orientation: "portrait",
@@ -384,6 +406,11 @@ export default function AdminProjectDashboardClient({
       month: "long",
       year: "numeric",
     });
+
+    const statusText =
+      item.category === "SELESAI"
+        ? `Selesai (${item.statusLabel})`
+        : item.statusLabel;
 
     // Header
     doc.setFillColor(128, 0, 32);
@@ -410,7 +437,7 @@ export default function AdminProjectDashboardClient({
         ["Nama Project", proj.nama || "-"],
         ["Lokasi", proj.lokasi || "-"],
         ["Nomor Quotation", proj.quotationNumber || proj.qty || "-"],
-        ["Status Project", item.statusLabel],
+        ["Status Project", statusText],
         ["Target / Deadline", formatDateId(item.targetDate)],
         [
           "Total Teknisi",
@@ -461,21 +488,87 @@ export default function AdminProjectDashboardClient({
       });
     }
 
-    // Daftar Master Pekerjaan
-    const masterList = proj.masterPekerjaan ?? [];
-    if (masterList.length > 0) {
-      const afterTekY = (doc as any).lastAutoTable?.finalY || 170;
+    // History Laporan Pekerjaan & Tanggal Laporan (menggantikan Master Pekerjaan)
+    const laporanList = [...(proj.laporanHarian ?? [])].sort(
+      (a: any, b: any) => {
+        const tA = new Date(a?.tanggalLaporan || a?.createdAt || 0).getTime();
+        const tB = new Date(b?.tanggalLaporan || b?.createdAt || 0).getTime();
+        return tB - tA;
+      },
+    );
+
+    const afterTekY = (doc as any).lastAutoTable?.finalY || 170;
+
+    if (laporanList.length > 0) {
+      const historyRows = laporanList.map((lap: any, idx: number) => {
+        const assignment = teknisiList.find(
+          (t: any) => t.teknisiId === lap.teknisiId,
+        );
+        const divisiLabel =
+          assignment?.divisi || lap.divisi || lap.teknisi?.divisi || "-";
+        const teknisiNama = lap.teknisi?.nama || "-";
+
+        const completedDetails = (lap.detailPekerjaan ?? [])
+          .filter((d: any) => d.isCompleted)
+          .map(
+            (d: any) =>
+              d.masterPekerjaan?.namaTugas ||
+              d.masterPekerjaan?.nama ||
+              d.namaPekerjaan ||
+              "Pekerjaan",
+          );
+
+        const pekerjaanText =
+          completedDetails.length > 0
+            ? completedDetails.join(", ")
+            : lap.catatan || lap.catatanLaporan || lap.keterangan || "-";
+
+        return [
+          idx + 1,
+          formatDateId(lap.tanggalLaporan || lap.createdAt),
+          `${divisiLabel} (${teknisiNama})`,
+          pekerjaanText,
+        ];
+      });
+
       autoTable(doc, {
         startY: afterTekY + 8,
-        head: [["No", "Nama Pekerjaan", "Kategori / Divisi"]],
-        body: masterList.map((m: any, idx: number) => [
-          idx + 1,
-          m.namaTugas || m.nama || "-",
-          m.kategori || m.divisi || "-",
-        ]),
-        styles: { fontSize: 8.5, cellPadding: 2 },
-        headStyles: { fillColor: [80, 0, 16], textColor: [255, 255, 255] },
-        columnStyles: { 0: { halign: "center", cellWidth: 12 } },
+        head: [
+          ["No", "Tanggal Laporan", "Divisi & Teknisi", "Rincian Pekerjaan"],
+        ],
+        body: historyRows,
+        styles: {
+          fontSize: 8.5,
+          cellPadding: 2.2,
+          textColor: [30, 30, 30],
+        },
+        headStyles: {
+          fillColor: [80, 0, 16],
+          textColor: [255, 255, 255],
+          fontStyle: "bold",
+        },
+        alternateRowStyles: {
+          fillColor: [250, 245, 246],
+        },
+        columnStyles: {
+          0: { halign: "center", cellWidth: 10 },
+          1: { cellWidth: 28 },
+          2: { cellWidth: 44 },
+        },
+      });
+    } else {
+      autoTable(doc, {
+        startY: afterTekY + 8,
+        head: [
+          ["No", "Tanggal Laporan", "Divisi & Teknisi", "Rincian Pekerjaan"],
+        ],
+        body: [["-", "-", "-", "Belum ada history laporan pekerjaan."]],
+        styles: { fontSize: 8.5, cellPadding: 2.5 },
+        headStyles: {
+          fillColor: [80, 0, 16],
+          textColor: [255, 255, 255],
+          fontStyle: "bold",
+        },
       });
     }
 
