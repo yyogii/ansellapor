@@ -1,493 +1,884 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 import {
-  PackageMinus,
+  Building2,
+  Calendar,
   MapPin,
-  Clock,
+  Users,
+  ArrowUpRight,
+  FileDown,
+  Filter,
+  ArrowUpDown,
+  CheckCircle2,
   Search,
-  Edit3,
-  Save,
-  Building,
-  ChevronDown,
-  ChevronUp,
-  X,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { updateBarangStatus } from "./actions";
-import SuccessModal from "@/components/SuccessModal";
+import DeleteProjectButton from "@/components/DeleteProjectButton";
 
-interface BarangItem {
-  id: string;
-  tanggalPengajuan: string;
-  namaBarang: string;
-  jumlah: number;
-  satuan?: string;
-  status: string;
-  alasan?: string | null;
-  fotoLampiran?: string | null;
-  catatanAdmin?: string | null;
-  teknisi?: {
-    nama: string;
-    username: string;
-  } | null;
-}
+const DIVISIONS = ["ELECTRICAL", "VENTILASI", "CAGES"] as const;
 
-interface ProjectItem {
-  id: string;
-  nama: string;
-  lokasi?: string;
-  laporanBarang?: BarangItem[];
-}
+type FilterStatus = "ALL" | "AKTIF" | "TIDAK_AKTIF" | "SELESAI";
+type SortMode = "PRIORITY_ACTIVE" | "PROGRESS_DESC" | "DEADLINE_ASC";
 
-interface AdminBarangKurangClientProps {
-  listProjects?: ProjectItem[];
-}
-
-const STATUS_OPTIONS = [
-  "Kekurangan Barang",
-  "Sedang Proses",
-  "Proses Pembelian Tokopedia",
-  "Sudah ada digudang, proses persiapan",
-  "Proses Kirim By Air",
-  "Sedang Proses S3, Form Barang Sudah Ke Purchasing",
-  "Kerusakan Barang",
-  "Barang sudah sampai dilokasi (Diterima)",
-];
-
-export default function AdminBarangKurangClient({
-  listProjects = [],
-}: AdminBarangKurangClientProps) {
-  const router = useRouter();
-  const [searchQuery, setSearchQuery] = useState("");
-
-  // State untuk melacak project mana saja yang dropdown-nya sedang dibuka (expanded)
-  // Default-nya kita buat terbuka semua atau bisa diatur kosong.
-  const [expandedProjects, setExpandedProjects] = useState<
-    Record<string, boolean>
-  >(listProjects.reduce((acc, p) => ({ ...acc, [p.id]: true }), {}));
-
-  const [selectedBarang, setSelectedBarang] = useState<{
-    barang: BarangItem;
-    projectName: string;
-  } | null>(null);
-
-  const [editStatus, setEditStatus] = useState("");
-  const [editCatatan, setEditCatatan] = useState("");
-  const [isUpdating, setIsUpdating] = useState(false);
-
-  // State Success Modal
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const [successMessage, setSuccessMessage] = useState("");
-
-  const toggleProjectDropdown = (projectId: string) => {
-    setExpandedProjects((prev) => ({
-      ...prev,
-      [projectId]: !prev[projectId],
-    }));
+interface EnrichedProject {
+  raw: any;
+  category: "AKTIF" | "TIDAK_AKTIF" | "SELESAI";
+  statusLabel: string;
+  progress: {
+    electrical: number;
+    ventilasi: number;
+    cages: number;
+    total: number;
   };
+  teknisi: {
+    total: number;
+    electrical: number;
+    ventilasi: number;
+    cages: number;
+    shortText: string;
+  };
+  targetDate: any;
+}
 
-  const totalPengajuan = listProjects.reduce(
-    (acc, proj) => acc + (proj.laporanBarang?.length || 0),
-    0,
-  );
+function normalize(value: unknown) {
+  return String(value ?? "")
+    .trim()
+    .toUpperCase();
+}
 
-  const filteredProjects = listProjects
-    .map((proj) => {
-      const q = searchQuery.toLowerCase();
-      const matchProjectName = proj.nama.toLowerCase().includes(q);
-      const filteredBarang = (proj.laporanBarang || []).filter(
-        (item) =>
-          item.namaBarang.toLowerCase().includes(q) ||
-          matchProjectName ||
-          item.teknisi?.nama?.toLowerCase().includes(q),
+function resolveProjectCategory(
+  proj: any,
+): "AKTIF" | "TIDAK_AKTIF" | "SELESAI" {
+  const rawStatus = normalize(proj?.status);
+
+  if (
+    rawStatus.includes("SELESAI") ||
+    rawStatus.includes("DONE") ||
+    rawStatus.includes("COMPLETED") ||
+    rawStatus.includes("FINISH")
+  ) {
+    return "SELESAI";
+  }
+
+  if (
+    rawStatus.includes("TIDAK AKTIF") ||
+    rawStatus.includes("TIDAK_AKTIF") ||
+    rawStatus.includes("NONAKTIF") ||
+    rawStatus.includes("INACTIVE") ||
+    rawStatus.includes("HOLD") ||
+    rawStatus.includes("PENDING")
+  ) {
+    return "TIDAK_AKTIF";
+  }
+
+  return "AKTIF";
+}
+
+function getDisplayStatusLabel(
+  proj: any,
+  category: "AKTIF" | "TIDAK_AKTIF" | "SELESAI",
+) {
+  if (category === "SELESAI") {
+    return proj?.status ? String(proj.status) : "Selesai";
+  }
+  if (category === "TIDAK_AKTIF") {
+    return proj?.status ? String(proj.status) : "Tidak Aktif";
+  }
+  return proj?.status ? String(proj.status) : "Aktif";
+}
+
+function calculateProjectProgress(project: any) {
+  const masterPekerjaan = project.masterPekerjaan ?? [];
+  const laporanHarian = project.laporanHarian ?? [];
+  const teknisiList = project.teknisiList ?? [];
+
+  const getDivisionProgress = (division: string) => {
+    const divisionTasks = masterPekerjaan.filter((task: any) => {
+      const kategori = normalize(task.kategori);
+      const divisi = normalize(task.divisi);
+
+      return kategori.includes(division) || divisi.includes(division);
+    });
+
+    const totalMasterCount = divisionTasks.length;
+
+    if (totalMasterCount === 0) {
+      return 0;
+    }
+
+    const divisionReports = laporanHarian.filter((laporan: any) => {
+      const assignment = teknisiList.find(
+        (teknisi: any) => teknisi.teknisiId === laporan.teknisiId,
       );
-      return {
-        ...proj,
-        displayBarang: matchProjectName
-          ? proj.laporanBarang || []
-          : filteredBarang,
-      };
-    })
-    .filter(
-      (proj) =>
-        proj.nama.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (proj.displayBarang && proj.displayBarang.length > 0),
+
+      const teknisiDivision = normalize(assignment?.divisi);
+
+      return teknisiDivision.includes(division);
+    });
+
+    const completedTaskIds = new Set<string>();
+
+    divisionReports.forEach((laporan: any) => {
+      const details = laporan.detailPekerjaan ?? [];
+
+      details.forEach((detail: any) => {
+        if (detail.isCompleted && detail.masterPekerjaanId) {
+          completedTaskIds.add(String(detail.masterPekerjaanId));
+        }
+      });
+    });
+
+    const percent = Math.round(
+      (completedTaskIds.size / totalMasterCount) * 100,
     );
 
-  const handleUpdateStatus = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!selectedBarang) return;
+    return Math.min(percent, 100);
+  };
 
-    setIsUpdating(true);
-    try {
-      const formData = new FormData();
-      formData.append("id", selectedBarang.barang.id);
-      formData.append("status", editStatus);
-      formData.append("catatanAdmin", editCatatan);
+  const progElectrical = getDivisionProgress("ELECTRICAL");
+  const progVentilasi = getDivisionProgress("VENTILASI");
+  const progCages = getDivisionProgress("CAGES");
 
-      const res = await updateBarangStatus(formData);
-      if (res && res.success === false) {
-        alert(res.error || "Gagal memperbarui status.");
-      } else {
-        setSelectedBarang(null);
-        setSuccessMessage("Status pengajuan barang berhasil diperbarui!");
-        setShowSuccessModal(true);
-        router.refresh();
+  const activeDivisions = DIVISIONS.filter((division) => {
+    return masterPekerjaan.some((task: any) => {
+      const kategori = normalize(task.kategori);
+      const divisi = normalize(task.divisi);
+
+      return kategori.includes(division) || divisi.includes(division);
+    });
+  });
+
+  const progressMap: Record<string, number> = {
+    ELECTRICAL: progElectrical,
+    VENTILASI: progVentilasi,
+    CAGES: progCages,
+  };
+
+  const totalAkumulasi =
+    activeDivisions.length > 0
+      ? Math.round(
+          activeDivisions.reduce(
+            (total, division) => total + progressMap[division],
+            0,
+          ) / activeDivisions.length,
+        )
+      : 0;
+
+  return {
+    electrical: progElectrical,
+    ventilasi: progVentilasi,
+    cages: progCages,
+    total: Math.min(totalAkumulasi, 100),
+  };
+}
+
+function formatDateId(dateInput: unknown) {
+  if (!dateInput) return "-";
+  const d = new Date(String(dateInput));
+  if (Number.isNaN(d.getTime())) return "-";
+  return d.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function getTeknisiSummary(proj: any) {
+  const teknisiList = proj.teknisiList ?? [];
+  const countElectrical = teknisiList.filter(
+    (t: any) => normalize(t.divisi) === "ELECTRICAL",
+  ).length;
+  const countVentilasi = teknisiList.filter(
+    (t: any) => normalize(t.divisi) === "VENTILASI",
+  ).length;
+  const countCages = teknisiList.filter(
+    (t: any) => normalize(t.divisi) === "CAGES",
+  ).length;
+
+  return {
+    total: teknisiList.length,
+    electrical: countElectrical,
+    ventilasi: countVentilasi,
+    cages: countCages,
+    shortText: `${countElectrical} Elec | ${countVentilasi} Vent | ${countCages} Cage`,
+  };
+}
+
+export default function AdminProjectDashboardClient({
+  projects = [],
+}: {
+  projects: any[];
+}) {
+  const [statusFilter, setStatusFilter] = useState<FilterStatus>("ALL");
+  const [sortMode, setSortMode] = useState<SortMode>("PRIORITY_ACTIVE");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const enrichedProjects: EnrichedProject[] = useMemo(() => {
+    return projects.map((proj) => {
+      const category = resolveProjectCategory(proj);
+      const statusLabel = getDisplayStatusLabel(proj, category);
+      const progress = calculateProjectProgress(proj);
+      const teknisi = getTeknisiSummary(proj);
+      const targetDate = proj.targetSelesai || proj.target || proj.createdAt;
+
+      return {
+        raw: proj,
+        category,
+        statusLabel,
+        progress,
+        teknisi,
+        targetDate,
+      };
+    });
+  }, [projects]);
+
+  const counts = useMemo(() => {
+    return {
+      ALL: enrichedProjects.length,
+      AKTIF: enrichedProjects.filter((p) => p.category === "AKTIF").length,
+      TIDAK_AKTIF: enrichedProjects.filter((p) => p.category === "TIDAK_AKTIF")
+        .length,
+      SELESAI: enrichedProjects.filter((p) => p.category === "SELESAI").length,
+    };
+  }, [enrichedProjects]);
+
+  const filteredAndSortedProjects = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+
+    const filtered = enrichedProjects.filter((item) => {
+      if (statusFilter !== "ALL" && item.category !== statusFilter) {
+        return false;
       }
-    } catch (error) {
-      alert("Terjadi kesalahan sistem saat memperbarui status.");
-    } finally {
-      setIsUpdating(false);
-    }
+
+      if (!q) return true;
+
+      const nama = String(item.raw.nama ?? "").toLowerCase();
+      const lokasi = String(item.raw.lokasi ?? "").toLowerCase();
+      const quotation = String(
+        item.raw.quotationNumber || item.raw.qty || "",
+      ).toLowerCase();
+
+      return nama.includes(q) || lokasi.includes(q) || quotation.includes(q);
+    });
+
+    const categoryRank: Record<"AKTIF" | "TIDAK_AKTIF" | "SELESAI", number> = {
+      AKTIF: 1,
+      TIDAK_AKTIF: 2,
+      SELESAI: 3, // Selalu ditempatkan di bawah pada urutan prioritas
+    };
+
+    return [...filtered].sort((a, b) => {
+      if (sortMode === "PRIORITY_ACTIVE") {
+        const rankDiff = categoryRank[a.category] - categoryRank[b.category];
+        if (rankDiff !== 0) return rankDiff;
+        return (
+          new Date(b.raw.createdAt || 0).getTime() -
+          new Date(a.raw.createdAt || 0).getTime()
+        );
+      }
+
+      if (sortMode === "PROGRESS_DESC") {
+        if (statusFilter === "ALL") {
+          const rankDiff = categoryRank[a.category] - categoryRank[b.category];
+          if (rankDiff !== 0) return rankDiff;
+        }
+        return b.progress.total - a.progress.total;
+      }
+
+      // DEADLINE_ASC
+      if (statusFilter === "ALL") {
+        const rankDiff = categoryRank[a.category] - categoryRank[b.category];
+        if (rankDiff !== 0) return rankDiff;
+      }
+      const timeA = a.targetDate
+        ? new Date(a.targetDate).getTime()
+        : Number.MAX_SAFE_INTEGER;
+      const timeB = b.targetDate
+        ? new Date(b.targetDate).getTime()
+        : Number.MAX_SAFE_INTEGER;
+      return timeA - timeB;
+    });
+  }, [enrichedProjects, statusFilter, sortMode, searchQuery]);
+
+  const handleDownloadListPdf = () => {
+    const doc = new jsPDF({
+      orientation: "landscape",
+      unit: "mm",
+      format: "a4",
+    });
+
+    const nowText = new Date().toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+
+    doc.setFillColor(128, 0, 32);
+    doc.rect(0, 0, 297, 26, "F");
+
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(15);
+    doc.setFont("helvetica", "bold");
+    doc.text("ANSELLAPOR — REKAP DATA PROJECT KONSTRUKSI", 14, 12);
+
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "normal");
+    doc.text(
+      `Filter: ${statusFilter}  |  Urutan: ${sortMode}  |  Dicetak: ${nowText}`,
+      14,
+      20,
+    );
+
+    const tableRows = filteredAndSortedProjects.map((item, idx) => {
+      const quotation = item.raw.quotationNumber || item.raw.qty || "-";
+      const statusText =
+        item.category === "SELESAI"
+          ? `Selesai (${item.statusLabel})`
+          : item.statusLabel;
+
+      return [
+        idx + 1,
+        item.raw.nama || "-",
+        item.raw.lokasi || "-",
+        quotation,
+        statusText,
+        `${item.progress.total}%`,
+        `Elec: ${item.progress.electrical}% | Vent: ${item.progress.ventilasi}% | Cage: ${item.progress.cages}%`,
+        formatDateId(item.targetDate),
+        `${item.teknisi.total} Org (${item.teknisi.shortText})`,
+      ];
+    });
+
+    autoTable(doc, {
+      startY: 32,
+      head: [
+        [
+          "No",
+          "Nama Project",
+          "Lokasi",
+          "Quotation",
+          "Status",
+          "Total",
+          "Rincian Divisi",
+          "Deadline",
+          "Teknisi",
+        ],
+      ],
+      body: tableRows,
+      styles: {
+        fontSize: 8,
+        cellPadding: 2.5,
+        textColor: [30, 30, 30],
+      },
+      headStyles: {
+        fillColor: [128, 0, 32],
+        textColor: [255, 255, 255],
+        fontStyle: "bold",
+      },
+      alternateRowStyles: {
+        fillColor: [250, 245, 246],
+      },
+      columnStyles: {
+        0: { halign: "center", cellWidth: 10 },
+        5: { halign: "right", fontStyle: "bold" },
+      },
+    });
+
+    const safeFilter = statusFilter.toLowerCase();
+    doc.save(
+      `rekap-project-${safeFilter}-${new Date().toISOString().slice(0, 10)}.pdf`,
+    );
   };
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case "Barang sudah sampai dilokasi (Diterima)":
-      case "Sudah dilokasi":
-      case "SELESAI":
-        return "bg-emerald-50 text-emerald-700 border-emerald-200";
-      case "Proses Kirim By Air":
-        return "bg-sky-50 text-sky-700 border-sky-200";
-      case "Proses Pembelian Tokopedia":
-        return "bg-orange-50 text-orange-700 border-orange-200";
-      case "Sudah ada digudang, proses persiapan":
-        return "bg-indigo-50 text-indigo-700 border-indigo-200";
-      case "Sedang Proses S3, Form Barang Sudah Ke Purchasing":
-        return "bg-purple-50 text-purple-700 border-purple-200";
-      case "Kerusakan Barang":
-        return "bg-red-50 text-red-700 border-red-200";
-      default:
-        return "bg-amber-50 text-amber-700 border-amber-200";
+  const handleDownloadSingleProjectPdf = (item: EnrichedProject) => {
+    const proj = item.raw;
+    const doc = new jsPDF({
+      orientation: "portrait",
+      unit: "mm",
+      format: "a4",
+    });
+
+    const nowText = new Date().toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+
+    const statusText =
+      item.category === "SELESAI"
+        ? `Selesai (${item.statusLabel})`
+        : item.statusLabel;
+
+    // Header
+    doc.setFillColor(128, 0, 32);
+    doc.rect(0, 0, 210, 28, "F");
+
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(14);
+    doc.setFont("helvetica", "bold");
+    doc.text("ANSELLAPOR — LAPORAN DETAIL PROJECT", 14, 12);
+
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "normal");
+    doc.text(
+      `Project: ${proj.nama || "-"}  |  Tanggal Cetak: ${nowText}`,
+      14,
+      21,
+    );
+
+    // Informasi Umum Project
+    autoTable(doc, {
+      startY: 34,
+      head: [["Field Informasi", "Detail Data"]],
+      body: [
+        ["Nama Project", proj.nama || "-"],
+        ["Lokasi", proj.lokasi || "-"],
+        ["Nomor Quotation", proj.quotationNumber || proj.qty || "-"],
+        ["Status Project", statusText],
+        ["Target / Deadline", formatDateId(item.targetDate)],
+        [
+          "Total Teknisi",
+          `${item.teknisi.total} Orang (${item.teknisi.electrical} Electrical, ${item.teknisi.ventilasi} Ventilasi, ${item.teknisi.cages} Cages)`,
+        ],
+        ["Akumulasi Progress", `${item.progress.total}%`],
+      ],
+      styles: { fontSize: 9, cellPadding: 2.5 },
+      headStyles: { fillColor: [128, 0, 32], textColor: [255, 255, 255] },
+      columnStyles: {
+        0: { fontStyle: "bold", cellWidth: 55 },
+      },
+    });
+
+    // Progress Per Divisi
+    const afterInfoY = (doc as any).lastAutoTable?.finalY || 95;
+    autoTable(doc, {
+      startY: afterInfoY + 8,
+      head: [["Divisi", "Progress"]],
+      body: [
+        ["Electrical", `${item.progress.electrical}%`],
+        ["Ventilasi", `${item.progress.ventilasi}%`],
+        ["Cages", `${item.progress.cages}%`],
+      ],
+      styles: { fontSize: 9, cellPadding: 2.5 },
+      headStyles: { fillColor: [80, 0, 16], textColor: [255, 255, 255] },
+      columnStyles: {
+        1: { halign: "right", fontStyle: "bold" },
+      },
+    });
+
+    // Daftar Teknisi Ditugaskan
+    const teknisiList = proj.teknisiList ?? [];
+    if (teknisiList.length > 0) {
+      const afterDivY = (doc as any).lastAutoTable?.finalY || 135;
+      autoTable(doc, {
+        startY: afterDivY + 8,
+        head: [["No", "Nama Teknisi", "Username", "Divisi"]],
+        body: teknisiList.map((t: any, idx: number) => [
+          idx + 1,
+          t.teknisi?.nama || "-",
+          t.teknisi?.username ? `@${t.teknisi.username}` : "-",
+          t.divisi || "-",
+        ]),
+        styles: { fontSize: 8.5, cellPadding: 2 },
+        headStyles: { fillColor: [128, 0, 32], textColor: [255, 255, 255] },
+        columnStyles: { 0: { halign: "center", cellWidth: 12 } },
+      });
     }
+
+    // History Laporan Pekerjaan & Tanggal Laporan (menggantikan Master Pekerjaan)
+    const laporanList = [...(proj.laporanHarian ?? [])].sort(
+      (a: any, b: any) => {
+        const tA = new Date(a?.tanggalLaporan || a?.createdAt || 0).getTime();
+        const tB = new Date(b?.tanggalLaporan || b?.createdAt || 0).getTime();
+        return tB - tA;
+      },
+    );
+
+    const afterTekY = (doc as any).lastAutoTable?.finalY || 170;
+
+    if (laporanList.length > 0) {
+      const historyRows = laporanList.map((lap: any, idx: number) => {
+        const assignment = teknisiList.find(
+          (t: any) => t.teknisiId === lap.teknisiId,
+        );
+        const divisiLabel =
+          assignment?.divisi || lap.divisi || lap.teknisi?.divisi || "-";
+        const teknisiNama = lap.teknisi?.nama || "-";
+
+        const completedDetails = (lap.detailPekerjaan ?? [])
+          .filter((d: any) => d.isCompleted)
+          .map(
+            (d: any) =>
+              d.masterPekerjaan?.namaTugas ||
+              d.masterPekerjaan?.nama ||
+              d.namaPekerjaan ||
+              "Pekerjaan",
+          );
+
+        const pekerjaanText =
+          completedDetails.length > 0
+            ? completedDetails.join(", ")
+            : lap.catatan || lap.catatanLaporan || lap.keterangan || "-";
+
+        return [
+          idx + 1,
+          formatDateId(lap.tanggalLaporan || lap.createdAt),
+          `${divisiLabel} (${teknisiNama})`,
+          pekerjaanText,
+        ];
+      });
+
+      autoTable(doc, {
+        startY: afterTekY + 8,
+        head: [
+          ["No", "Tanggal Laporan", "Divisi & Teknisi", "Rincian Pekerjaan"],
+        ],
+        body: historyRows,
+        styles: {
+          fontSize: 8.5,
+          cellPadding: 2.2,
+          textColor: [30, 30, 30],
+        },
+        headStyles: {
+          fillColor: [80, 0, 16],
+          textColor: [255, 255, 255],
+          fontStyle: "bold",
+        },
+        alternateRowStyles: {
+          fillColor: [250, 245, 246],
+        },
+        columnStyles: {
+          0: { halign: "center", cellWidth: 10 },
+          1: { cellWidth: 28 },
+          2: { cellWidth: 44 },
+        },
+      });
+    } else {
+      autoTable(doc, {
+        startY: afterTekY + 8,
+        head: [
+          ["No", "Tanggal Laporan", "Divisi & Teknisi", "Rincian Pekerjaan"],
+        ],
+        body: [["-", "-", "-", "Belum ada history laporan pekerjaan."]],
+        styles: { fontSize: 8.5, cellPadding: 2.5 },
+        headStyles: {
+          fillColor: [80, 0, 16],
+          textColor: [255, 255, 255],
+          fontStyle: "bold",
+        },
+      });
+    }
+
+    const slug = String(proj.nama || "project")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "");
+    doc.save(`project-${slug || "detail"}.pdf`);
   };
+
+  const filterTabs: { key: FilterStatus; label: string; count: number }[] = [
+    { key: "ALL", label: "Semua", count: counts.ALL },
+    { key: "AKTIF", label: "Aktif", count: counts.AKTIF },
+    { key: "TIDAK_AKTIF", label: "Tidak Aktif", count: counts.TIDAK_AKTIF },
+    { key: "SELESAI", label: "Selesai", count: counts.SELESAI },
+  ];
 
   return (
-    <div className="space-y-8 pb-12 font-sans max-w-7xl mx-auto px-4 sm:px-6">
-      {/* ================= HEADER BANNER MODERN MAROON ================= */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#400010] via-[#800020] to-[#200008] p-8 text-white shadow-xl border border-rose-950/20">
-        <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
-          <div className="flex items-center gap-5">
-            <div className="rounded-2xl bg-white/10 p-3.5 backdrop-blur-md border border-white/10 shadow-2xs">
-              <PackageMinus className="h-7 w-7 text-rose-200" />
-            </div>
-            <div className="space-y-1">
-              <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1 text-xs font-semibold text-rose-200 backdrop-blur-md border border-white/10 shadow-2xs">
-                Manajemen Logistik
-              </span>
-              <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl text-white">
-                Pengajuan Barang Kurang
-              </h1>
-              <p className="text-xs sm:text-sm text-rose-100/80 max-w-xl font-medium leading-relaxed">
-                Kelola status alur material dari teknisi lapangan melalui
-                dropdown interaktif berdasarkan project.
-              </p>
-            </div>
+    <div className="space-y-5 sm:space-y-6">
+      {/* ================= SORTLIST, PENCARIAN & DOWNLOAD PDF ================= */}
+      <div className="rounded-[24px] sm:rounded-[30px] border border-gray-200/80 bg-white p-4 sm:p-5 shadow-sm space-y-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          {/* Sortlist Filter Status */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-gray-600 mr-1">
+              <Filter className="h-3.5 w-3.5 text-[#800020]" />
+              Sortlist:
+            </span>
+
+            {filterTabs.map((tab) => {
+              const active = statusFilter === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.key)}
+                  className={`inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-bold transition-all cursor-pointer border ${
+                    active
+                      ? "bg-[#800020] text-white border-[#800020] shadow-sm"
+                      : "bg-gray-50 text-gray-700 border-gray-200/80 hover:bg-gray-100"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+                      active
+                        ? "bg-white/20 text-white"
+                        : "bg-white text-gray-600 border border-gray-200"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="bg-black/20 backdrop-blur-md border border-white/15 px-4 py-3 rounded-2xl text-xs font-extrabold text-rose-100 shrink-0">
-            Total Pengajuan:{" "}
-            <span className="font-mono text-white">{totalPengajuan} Item</span>
+          {/* Sort Order & Export PDF */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <div className="relative">
+              <ArrowUpDown className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+              <select
+                value={sortMode}
+                onChange={(e) => setSortMode(e.target.value as SortMode)}
+                aria-label="Urutan Project"
+                className="w-full sm:w-auto appearance-none rounded-2xl border border-gray-200 bg-gray-50 py-2 pl-9 pr-8 text-xs font-bold text-gray-800 focus:border-[#800020] focus:bg-white focus:outline-none cursor-pointer"
+              >
+                <option value="PRIORITY_ACTIVE">
+                  Urutan: Aktif di Atas, Selesai di Bawah
+                </option>
+                <option value="PROGRESS_DESC">
+                  Urutan: Progress Tertinggi
+                </option>
+                <option value="DEADLINE_ASC">Urutan: Deadline Terdekat</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleDownloadListPdf}
+              disabled={filteredAndSortedProjects.length === 0}
+              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-[#800020]/20 bg-rose-50 px-4 py-2 text-xs font-extrabold text-[#800020] transition-all hover:bg-[#800020] hover:text-white disabled:opacity-40 cursor-pointer"
+            >
+              <FileDown className="h-4 w-4" />
+              Download PDF ({filteredAndSortedProjects.length})
+            </button>
           </div>
         </div>
-        <div className="absolute -right-12 -bottom-12 h-48 w-48 rounded-full bg-rose-500/10 blur-3xl pointer-events-none"></div>
-      </div>
 
-      {/* ================= PENCARIAN & FILTER ================= */}
-      <div className="bg-white p-6 rounded-3xl border border-gray-200/80 shadow-xs flex flex-col sm:flex-row justify-between items-center gap-4">
-        <div>
-          <h2 className="text-sm font-extrabold text-gray-900">
-            Daftar Project & Dropdown Material
-          </h2>
-          <p className="text-xs text-gray-500">
-            Klik pada baris project untuk membuka atau menutup detail daftar
-            pengajuan barang.
-          </p>
-        </div>
-        <div className="relative w-full sm:w-72">
+        {/* Search Input */}
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari project, barang, atau teknisi..."
-            className="w-full bg-gray-50 text-xs text-gray-800 px-4 py-2.5 pl-10 rounded-2xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition font-medium"
+            placeholder="Cari nama project, lokasi, atau nomor quotation..."
+            className="w-full rounded-2xl border border-gray-200 bg-gray-50/70 py-2.5 pl-10 pr-4 text-xs font-medium text-gray-800 placeholder-gray-400 focus:border-[#800020] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#800020]/15"
           />
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
         </div>
       </div>
 
-      {/* ================= DAFTAR DROPDOWN PROJECT ================= */}
-      <div className="space-y-4">
-        {filteredProjects.length === 0 ? (
-          <div className="bg-white p-12 text-center rounded-3xl border border-gray-200/80 text-gray-400 font-medium">
-            Tidak ada project atau data pengajuan yang cocok dengan pencarian.
+      {/* ================= DAFTAR PROJECT ================= */}
+      <div className="grid grid-cols-1 gap-4 sm:gap-5">
+        {filteredAndSortedProjects.length === 0 ? (
+          <div className="space-y-3 rounded-[24px] sm:rounded-[30px] border border-dashed border-gray-300 bg-white p-12 sm:p-16 text-center shadow-sm">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-rose-100 bg-rose-50 text-[#800020]">
+              <Building2 className="h-8 w-8" />
+            </div>
+
+            <div className="space-y-1">
+              <h3 className="text-sm font-bold text-gray-900">
+                Tidak ada project yang cocok
+              </h3>
+              <p className="text-xs font-medium text-gray-500">
+                Coba ubah filter sortlist atau kata kunci pencarian.
+              </p>
+            </div>
           </div>
         ) : (
-          filteredProjects.map((proj) => {
-            const listBarangProj = proj.displayBarang || [];
-            const hasPengajuan = listBarangProj.length > 0;
-            const isOpen = !!expandedProjects[proj.id];
+          filteredAndSortedProjects.map((item) => {
+            const {
+              raw: proj,
+              category,
+              statusLabel,
+              progress,
+              teknisi,
+              targetDate,
+            } = item;
+
+            const isSelesai = category === "SELESAI";
+            const isAktif = category === "AKTIF";
 
             return (
               <div
                 key={proj.id}
-                className="bg-white rounded-3xl border border-gray-200/80 shadow-xs overflow-hidden transition"
+                className={`group flex flex-col justify-between gap-5 sm:gap-6 rounded-[24px] sm:rounded-[30px] border p-5 sm:p-6 md:p-7 shadow-sm transition-all hover:-translate-y-[1px] hover:shadow-lg lg:flex-row lg:items-center ${
+                  isSelesai
+                    ? "border-slate-200 bg-slate-50/70"
+                    : "border-gray-200/80 bg-white"
+                }`}
               >
-                {/* HEADLINE DROPDOWN PROJECT (KLIK UNTUK TOGGLE) */}
-                <div
-                  onClick={() => toggleProjectDropdown(proj.id)}
-                  className="bg-gray-50/90 hover:bg-gray-100/80 px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-3 cursor-pointer select-none transition"
-                >
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-10 h-10 rounded-2xl bg-rose-50 text-[#800020] flex items-center justify-center font-bold border border-rose-100 shrink-0 shadow-2xs">
-                      <Building className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-black text-gray-900 truncate">
-                        {proj.nama}
-                      </h3>
-                      {proj.lokasi && (
-                        <p className="text-[11px] text-gray-500 flex items-center gap-1 font-medium mt-0.5 truncate">
-                          <MapPin className="w-3.5 h-3.5 text-rose-600 shrink-0" />{" "}
-                          {proj.lokasi}
-                        </p>
-                      )}
-                    </div>
-                  </div>
+                {/* KOLOM 1 — INFORMASI PROJECT */}
+                <div className="min-w-[220px] sm:min-w-[260px] space-y-2 lg:max-w-xs">
+                  <div className="flex items-center justify-between sm:justify-start gap-2.5">
+                    <h2 className="text-sm sm:text-base font-extrabold tracking-tight text-gray-900 transition-colors group-hover:text-[#800020] truncate">
+                      {proj.nama}
+                    </h2>
 
-                  <div className="flex items-center gap-3 shrink-0">
                     <span
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-black shadow-2xs ${
-                        hasPengajuan
-                          ? "bg-rose-100 text-[#800020] border border-rose-200"
-                          : "bg-gray-200/70 text-gray-600 border border-gray-300"
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 sm:px-3 py-0.5 text-[10px] font-bold shrink-0 ${
+                        isSelesai
+                          ? "border-blue-200 bg-blue-50 text-blue-700"
+                          : isAktif
+                            ? "border-emerald-200/60 bg-emerald-50 text-emerald-700"
+                            : "border-amber-200 bg-amber-50 text-amber-700"
                       }`}
                     >
-                      {hasPengajuan
-                        ? `${listBarangProj.length} Laporan Barang Kurang`
-                        : "Permintaan Barang Belum Ada"}
+                      {isSelesai && <CheckCircle2 className="h-3 w-3" />}
+                      {isSelesai ? `Selesai • ${statusLabel}` : statusLabel}
                     </span>
-                    <div className="w-8 h-8 rounded-xl bg-white border border-gray-200 flex items-center justify-center text-gray-600 shadow-2xs">
-                      {isOpen ? (
-                        <ChevronUp className="w-4 h-4" />
-                      ) : (
-                        <ChevronDown className="w-4 h-4" />
-                      )}
+                  </div>
+
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-gray-500">
+                    <MapPin className="h-3.5 w-3.5 shrink-0 text-[#800020]" />
+                    <span className="truncate">{proj.lokasi || "-"}</span>
+                  </p>
+
+                  <p className="text-xs font-medium text-gray-400">
+                    Quotation:{" "}
+                    <span className="font-bold text-gray-700">
+                      {proj.quotationNumber || proj.qty || "-"}
+                    </span>
+                  </p>
+                </div>
+
+                {/* KOLOM 2 — AKUMULASI PROGRESS */}
+                <div className="flex-1 rounded-[20px] sm:rounded-[24px] border border-gray-100 bg-gray-50/70 p-3.5 sm:p-4">
+                  <div className="space-y-2.5 sm:space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-gray-500">
+                        Akumulasi Progress
+                      </span>
+                      <span className="text-xs font-black text-[#800020]">
+                        {progress.total}%
+                      </span>
+                    </div>
+
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-gray-200/80">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#800020] via-[#950025] to-[#b00030] transition-all duration-700"
+                        style={{ width: `${progress.total}%` }}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 border-t border-gray-200/60 pt-2.5 sm:pt-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[9px] sm:text-[10px] font-medium text-gray-400">
+                            Electrical
+                          </span>
+                          <span className="text-[9px] sm:text-[10px] font-black text-gray-800">
+                            {progress.electrical}%
+                          </span>
+                        </div>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
+                          <div
+                            className="h-full rounded-full bg-[#800020]"
+                            style={{ width: `${progress.electrical}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[9px] sm:text-[10px] font-medium text-gray-400">
+                            Ventilasi
+                          </span>
+                          <span className="text-[9px] sm:text-[10px] font-black text-gray-800">
+                            {progress.ventilasi}%
+                          </span>
+                        </div>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
+                          <div
+                            className="h-full rounded-full bg-[#E11D48]"
+                            style={{ width: `${progress.ventilasi}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[9px] sm:text-[10px] font-medium text-gray-400">
+                            Cages
+                          </span>
+                          <span className="text-[9px] sm:text-[10px] font-black text-gray-800">
+                            {progress.cages}%
+                          </span>
+                        </div>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
+                          <div
+                            className="h-full rounded-full bg-[#F59E0B]"
+                            style={{ width: `${progress.cages}%` }}
+                          />
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                {/* KONTEN DROPDOWN (TABEL DETAIL BARANG) */}
-                {isOpen && (
-                  <div className="p-6 animate-in fade-in duration-150">
-                    {!hasPengajuan ? (
-                      <div className="text-center py-6 text-gray-400 italic text-xs font-medium bg-gray-50/50 rounded-2xl border border-dashed border-gray-200">
-                        Belum ada pengajuan barang kurang untuk project ini
-                        (status kosong / belum ada permintaan).
-                      </div>
-                    ) : (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse text-xs">
-                          <thead>
-                            <tr className="border-b border-gray-100 text-gray-400 uppercase tracking-wider font-bold text-[11px]">
-                              <th className="py-3 px-3 w-10 text-center">No</th>
-                              <th className="py-3 px-3">Nama Barang</th>
-                              <th className="py-3 px-3">Jumlah</th>
-                              <th className="py-3 px-3">Teknisi</th>
-                              <th className="py-3 px-3">Tanggal</th>
-                              <th className="py-3 px-3 text-center">
-                                Status Alur
-                              </th>
-                              <th className="py-3 px-3 text-center">
-                                Aksi / Ubah Status
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-gray-100">
-                            {listBarangProj.map((item, idx) => {
-                              const badgeStyle = getStatusBadge(item.status);
-                              return (
-                                <tr
-                                  key={item.id}
-                                  className="hover:bg-gray-50/50 transition"
-                                >
-                                  <td className="py-3.5 px-3 text-center font-bold text-gray-400">
-                                    {idx + 1}
-                                  </td>
-                                  <td className="py-3.5 px-3 font-bold text-gray-900">
-                                    {item.namaBarang}
-                                  </td>
-                                  <td className="py-3.5 px-3 font-extrabold text-[#800020]">
-                                    {item.jumlah} {item.satuan || "PCS"}
-                                  </td>
-                                  <td className="py-3.5 px-3 text-gray-700">
-                                    <p className="font-bold">
-                                      {item.teknisi?.nama || "-"}
-                                    </p>
-                                    <p className="text-[10px] text-gray-400">
-                                      @{item.teknisi?.username || "-"}
-                                    </p>
-                                  </td>
-                                  <td className="py-3.5 px-3 text-gray-500">
-                                    {new Date(
-                                      item.tanggalPengajuan,
-                                    ).toLocaleDateString("id-ID", {
-                                      day: "numeric",
-                                      month: "short",
-                                      year: "numeric",
-                                    })}
-                                  </td>
-                                  <td className="py-3.5 px-3 text-center">
-                                    <span
-                                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] font-black border shadow-2xs ${badgeStyle}`}
-                                      title={item.status || "Kekurangan Barang"}
-                                    >
-                                      <Clock className="w-3.5 h-3.5 shrink-0" />
-                                      <span className="truncate max-w-[180px]">
-                                        {item.status || "Kekurangan Barang"}
-                                      </span>
-                                    </span>
-                                  </td>
-                                  <td className="py-3.5 px-3 text-center">
-                                    <button
-                                      onClick={(e) => {
-                                        e.stopPropagation(); // Mencegah toggle dropdown tertutup saat tombol diklik
-                                        setSelectedBarang({
-                                          barang: item,
-                                          projectName: proj.nama,
-                                        });
-                                        setEditStatus(
-                                          item.status || "Kekurangan Barang",
-                                        );
-                                        setEditCatatan(item.catatanAdmin || "");
-                                      }}
-                                      className="px-3.5 py-2 bg-white hover:bg-[#800020] hover:text-white text-gray-700 border border-gray-200 hover:border-[#800020] rounded-xl text-xs font-black transition shadow-2xs cursor-pointer inline-flex items-center gap-1.5"
-                                    >
-                                      <Edit3 className="w-3.5 h-3.5" /> Ubah
-                                      Status
-                                    </button>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
+                {/* KOLOM 3 — DEADLINE & TEKNISI */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-col min-w-[200px] lg:min-w-[210px] justify-center gap-2.5 sm:gap-3 text-xs text-gray-600">
+                  <div className="flex items-center gap-2.5 rounded-2xl border border-gray-100 bg-white px-3.5 py-2.5 shadow-sm">
+                    <div className="rounded-xl border border-rose-100/60 bg-rose-50 p-2 text-[#800020]">
+                      <Calendar className="h-3.5 w-3.5" />
+                    </div>
+                    <div>
+                      <span className="block text-[9px] sm:text-[10px] font-bold uppercase leading-tight tracking-wide text-gray-400">
+                        Deadline
+                      </span>
+                      <span className="font-bold text-gray-800 text-[11px] sm:text-xs">
+                        {formatDateId(targetDate)}
+                      </span>
+                    </div>
                   </div>
-                )}
+
+                  <div className="flex items-center gap-2.5 rounded-2xl border border-gray-100 bg-white px-3.5 py-2.5 shadow-sm">
+                    <div className="rounded-xl border border-rose-100/60 bg-rose-50 p-2 text-[#800020]">
+                      <Users className="h-3.5 w-3.5" />
+                    </div>
+                    <div>
+                      <span className="block text-[9px] sm:text-[10px] font-bold uppercase leading-tight tracking-wide text-gray-400">
+                        Teknisi ({teknisi.total} Orang)
+                      </span>
+                      <span className="block max-w-[160px] truncate font-bold text-gray-800 text-[11px] sm:text-xs">
+                        {teknisi.shortText}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* KOLOM 4 — AKSI */}
+                <div className="flex shrink-0 items-center justify-end gap-2 pt-2 lg:pt-0 lg:justify-center border-t border-gray-100 lg:border-t-0">
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadSingleProjectPdf(item)}
+                    title="Download PDF Project"
+                    className="inline-flex items-center justify-center rounded-2xl border border-gray-200 bg-white p-3 text-gray-700 shadow-xs transition-all hover:border-[#800020] hover:bg-rose-50 hover:text-[#800020] cursor-pointer"
+                  >
+                    <FileDown className="h-4 w-4" />
+                  </button>
+
+                  <Link
+                    href={`/admin/project/${proj.id}`}
+                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#800020] to-[#500010] px-4 py-3 text-xs font-bold text-white shadow-md transition-all hover:scale-[1.02] hover:opacity-95 active:scale-[0.98]"
+                  >
+                    Detail
+                    <ArrowUpRight className="h-4 w-4" />
+                  </Link>
+
+                  <DeleteProjectButton
+                    projectId={proj.id}
+                    projectName={proj.nama}
+                  />
+                </div>
               </div>
             );
           })
         )}
       </div>
-
-      {/* ================= MODAL UBAH STATUS ADMIN ================= */}
-      {selectedBarang && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white border border-gray-100 w-full max-w-lg rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl relative my-auto animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex justify-between items-center border-b border-gray-100 pb-4">
-              <div className="flex items-center gap-2.5">
-                <span className="p-2 bg-rose-50 text-[#800020] rounded-xl border border-rose-100 shadow-2xs">
-                  <Edit3 className="w-4 h-4" />
-                </span>
-                <h3 className="text-xs font-black uppercase tracking-wider text-gray-900">
-                  Ubah Status & Tanggapan Admin
-                </h3>
-              </div>
-              <button
-                onClick={() => setSelectedBarang(null)}
-                className="p-2 text-gray-400 hover:text-gray-700 rounded-xl bg-gray-50 hover:bg-gray-100 transition cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleUpdateStatus} className="space-y-4 text-xs">
-              <div className="bg-gray-50/70 p-4 rounded-2xl border border-gray-100 space-y-2">
-                <div>
-                  <span className="text-gray-400 font-semibold block">
-                    Project
-                  </span>
-                  <strong className="text-gray-900 font-black text-sm">
-                    {selectedBarang.projectName}
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-gray-400 font-semibold block">
-                    Barang Diminta
-                  </span>
-                  <strong className="text-gray-900 font-black text-sm">
-                    {selectedBarang.barang.namaBarang} (
-                    {selectedBarang.barang.jumlah}{" "}
-                    {selectedBarang.barang.satuan || "PCS"})
-                  </strong>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-bold text-gray-700 mb-1.5">
-                  Pilih Status Alur Material *
-                </label>
-                <select
-                  value={editStatus}
-                  onChange={(e) => setEditStatus(e.target.value)}
-                  required
-                  className="w-full bg-white border border-gray-200 rounded-xl px-3.5 py-2.5 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition font-bold cursor-pointer"
-                >
-                  {STATUS_OPTIONS.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-bold text-gray-700 mb-1.5">
-                  Catatan / Tanggapan Admin (Opsional)
-                </label>
-                <textarea
-                  value={editCatatan}
-                  onChange={(e) => setEditCatatan(e.target.value)}
-                  rows={3}
-                  placeholder="Tuliskan catatan tambahan untuk teknisi (misal: No resi pengiriman, estimasi tiba, dll)"
-                  className="w-full bg-white border border-gray-200 rounded-xl px-3.5 py-2.5 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition font-medium"
-                />
-              </div>
-
-              <div className="pt-2 flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setSelectedBarang(null)}
-                  className="w-1/2 py-3 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-2xl text-xs font-black transition cursor-pointer shadow-2xs"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isUpdating}
-                  style={{ backgroundColor: "#800020" }}
-                  className="w-1/2 py-3 hover:opacity-95 text-white font-black rounded-2xl text-xs transition flex items-center justify-center gap-1.5 shadow-md cursor-pointer disabled:opacity-50"
-                >
-                  <Save className="w-4 h-4" />
-                  {isUpdating ? "Menyimpan..." : "Simpan Perubahan"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ================= SUCCESS MODAL CUSTOM ================= */}
-      <SuccessModal
-        isOpen={showSuccessModal}
-        onClose={() => setShowSuccessModal(false)}
-        title="Berhasil Diperbarui"
-        message={successMessage}
-        buttonText="Oke, Mengerti"
-      />
     </div>
   );
 }
