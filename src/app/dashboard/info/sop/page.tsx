@@ -13,7 +13,7 @@ function normalizeDivisi(val: unknown): string {
   if (raw.includes("VENTIL")) return "VENTILASI";
   if (raw.includes("ELEC")) return "ELECTRICAL";
   if (raw.includes("CAGE")) return "CAGES";
-  if (raw === "ALL" || raw === "SEMUA" || raw === "UMUM") return raw;
+  if (raw === "ALL" || raw === "SEMUA") return "ALL";
   return raw;
 }
 
@@ -41,11 +41,11 @@ export default async function SopTeknisiPage() {
     const allCookies = cookieStore.getAll();
 
     let teknisiDivisi = "";
-    let teknisiNama = "Teknisi Lapangan";
+    let teknisiNama = "";
     let userId = "";
     let username = "";
 
-    // 1. Cek cookie langsung & cookie yang berisi JSON session/user
+    // 1. Cek dari cookie langsung & cookie yang berisi JSON session/user
     for (const c of allCookies) {
       const nameLower = c.name.toLowerCase();
 
@@ -70,13 +70,22 @@ export default async function SopTeknisiPage() {
         username = c.value;
       }
 
+      if (
+        (nameLower.includes("nama") || nameLower.includes("name")) &&
+        !nameLower.includes("username") &&
+        !teknisiNama
+      ) {
+        teknisiNama = decodeURIComponent(c.value);
+      }
+
       const parsed = tryParseJson(c.value);
       if (parsed) {
-        const candidateUser = parsed.user || parsed.teknisi || parsed;
+        const candidateUser =
+          parsed.user || parsed.teknisi || parsed.data || parsed;
         if (!teknisiDivisi && candidateUser?.divisi) {
           teknisiDivisi = normalizeDivisi(candidateUser.divisi);
         }
-        if (candidateUser?.nama) {
+        if (!teknisiNama && candidateUser?.nama) {
           teknisiNama = String(candidateUser.nama);
         }
         if (!userId && candidateUser?.id) {
@@ -88,43 +97,42 @@ export default async function SopTeknisiPage() {
       }
     }
 
-    // 2. Jika divisi belum didapat dari cookie, cek ke database (user / teknisi)
+    const dbAny = db as any;
+
+    // 2. Cari di tabel teknisi / user / akun berdasarkan id atau username
+    const modelCandidates = [dbAny.teknisi, dbAny.user, dbAny.akun].filter(
+      Boolean,
+    );
+
     if (!teknisiDivisi && (userId || username)) {
-      const dbAny = db as any;
-      if (dbAny.teknisi?.findFirst) {
-        const foundTeknisi = await dbAny.teknisi.findFirst({
+      for (const model of modelCandidates) {
+        if (!model?.findFirst) continue;
+        const found = await model.findFirst({
           where: {
             OR: [
               ...(userId ? [{ id: userId }] : []),
               ...(username ? [{ username }] : []),
             ],
           },
-          select: { nama: true, divisi: true },
         });
-        if (foundTeknisi) {
-          if (foundTeknisi.nama) teknisiNama = foundTeknisi.nama;
-          if (foundTeknisi.divisi) {
-            teknisiDivisi = normalizeDivisi(foundTeknisi.divisi);
+        if (found) {
+          if (!teknisiNama && found.nama) teknisiNama = String(found.nama);
+          if (found.divisi) {
+            teknisiDivisi = normalizeDivisi(found.divisi);
           }
+          if (teknisiDivisi) break;
         }
       }
+    }
 
-      if (!teknisiDivisi && dbAny.user?.findFirst) {
-        const foundUser = await dbAny.user.findFirst({
-          where: {
-            OR: [
-              ...(userId ? [{ id: userId }] : []),
-              ...(username ? [{ username }] : []),
-            ],
-          },
-          select: { nama: true, divisi: true },
-        });
-        if (foundUser) {
-          if (foundUser.nama) teknisiNama = foundUser.nama;
-          if (foundUser.divisi) {
-            teknisiDivisi = normalizeDivisi(foundUser.divisi);
-          }
-        }
+    // 3. Fallback: jika masih belum ketemu divisinya, cek penugasan divisi teknisi di projectTeknisi / laporanHarian
+    if (!teknisiDivisi && userId && dbAny.projectTeknisi?.findFirst) {
+      const assignment = await dbAny.projectTeknisi.findFirst({
+        where: { teknisiId: userId },
+        orderBy: { createdAt: "desc" },
+      });
+      if (assignment?.divisi) {
+        teknisiDivisi = normalizeDivisi(assignment.divisi);
       }
     }
 
@@ -132,16 +140,10 @@ export default async function SopTeknisiPage() {
       orderBy: { createdAt: "desc" },
     });
 
-    // Filter dokumen sesuai divisi teknisi (ALL tampil untuk semua, divisi spesifik hanya untuk divisinya)
     const filteredItems = rawItems.filter((item) => {
       const target = normalizeDivisi(item.divisiTarget);
 
-      if (
-        !target ||
-        target === "ALL" ||
-        target === "SEMUA" ||
-        target === "UMUM"
-      ) {
+      if (!target || target === "ALL" || target === "SEMUA") {
         return true;
       }
 
@@ -159,8 +161,8 @@ export default async function SopTeknisiPage() {
     return (
       <SopTeknisiClient
         sopList={serializedItems}
-        teknisiDivisi={teknisiDivisi || "UMUM"}
-        teknisiNama={teknisiNama}
+        teknisiDivisi={teknisiDivisi}
+        teknisiNama={teknisiNama || "Teknisi Lapangan"}
       />
     );
   } catch (error) {

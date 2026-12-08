@@ -56,7 +56,7 @@ function getDivisiLabel(divisi: string) {
 
 export default function SopTeknisiClient({
   sopList = [],
-  teknisiDivisi = "UMUM",
+  teknisiDivisi = "",
   teknisiNama = "Teknisi Lapangan",
 }: SopTeknisiClientProps) {
   const [selectedFilter, setSelectedFilter] = useState<"ALL" | "SOP" | "K3">(
@@ -64,6 +64,11 @@ export default function SopTeknisiClient({
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [activeArticle, setActiveArticle] = useState<SopItemData | null>(null);
+
+  const normalizedDivisi = String(teknisiDivisi || "")
+    .trim()
+    .toUpperCase();
+  const divisiBadgeText = normalizedDivisi || "BELUM TERDETEKSI";
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -125,7 +130,7 @@ export default function SopTeknisiClient({
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-black/25 px-3 py-1 text-[10px] font-extrabold text-rose-100 border border-white/15">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" />
-                Divisi Anda: {teknisiDivisi}
+                Divisi Anda: {divisiBadgeText}
               </span>
             </div>
 
@@ -191,11 +196,14 @@ export default function SopTeknisiClient({
             <FileText className="h-6 w-6" />
           </div>
           <p className="text-sm font-extrabold text-slate-800">
-            Belum ada SOP atau Panduan K3 untuk divisi {teknisiDivisi}
+            {normalizedDivisi
+              ? `Belum ada SOP atau Panduan K3 untuk divisi ${normalizedDivisi}`
+              : "Divisi teknisi belum terdeteksi pada sesi login"}
           </p>
           <p className="text-xs text-slate-500">
-            Dokumen yang ditambahkan admin untuk divisi {teknisiDivisi} atau
-            semua divisi akan tampil di sini.
+            {normalizedDivisi
+              ? `Dokumen yang ditambahkan admin untuk divisi ${normalizedDivisi} atau semua divisi akan tampil di sini.`
+              : "Pastikan data divisi teknisi tersedia pada sesi/akun login Anda."}
           </p>
         </div>
       ) : (
