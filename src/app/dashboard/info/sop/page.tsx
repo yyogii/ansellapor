@@ -17,22 +17,44 @@ function normalizeDivisi(val: unknown): string {
   return raw;
 }
 
-function tryParseJson(value?: string): Record<string, any> | null {
+function tryParseObject(value?: string): Record<string, any> | null {
   if (!value) return null;
+  const trimmed = value.trim();
+
+  const candidates = [trimmed];
   try {
-    const parsed = JSON.parse(value);
-    if (parsed && typeof parsed === "object") return parsed;
-    return null;
+    const decoded = decodeURIComponent(trimmed);
+    if (decoded !== trimmed) candidates.push(decoded);
   } catch {
+    // abaikan jika bukan URI encoded
+  }
+
+  for (const raw of candidates) {
     try {
-      const decoded = decodeURIComponent(value);
-      const parsed = JSON.parse(decoded);
+      const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === "object") return parsed;
     } catch {
-      return null;
+      // lanjut cek format JWT / Base64
     }
-    return null;
+
+    // Jika format JWT (3 bagian dipisah titik), ambil bagian payload (index 1)
+    const parts = raw.split(".");
+    const b64Candidate = parts.length === 3 ? parts[1] : raw;
+    try {
+      const normalizedB64 = b64Candidate.replace(/-/g, "+").replace(/_/g, "/");
+      const padded = normalizedB64.padEnd(
+        normalizedB64.length + ((4 - (normalizedB64.length % 4)) % 4),
+        "=",
+      );
+      const decodedText = Buffer.from(padded, "base64").toString("utf8");
+      const parsed = JSON.parse(decodedText);
+      if (parsed && typeof parsed === "object") return parsed;
+    } catch {
+      // abaikan jika bukan base64 JSON valid
+    }
   }
+
+  return null;
 }
 
 export default async function SopTeknisiPage() {
@@ -45,7 +67,7 @@ export default async function SopTeknisiPage() {
     let userId = "";
     let username = "";
 
-    // 1. Cek dari cookie langsung & cookie yang berisi JSON session/user
+    // 1. Cek dari cookie langsung & cookie yang berisi JSON / Base64 / JWT
     for (const c of allCookies) {
       const nameLower = c.name.toLowerCase();
 
@@ -75,21 +97,25 @@ export default async function SopTeknisiPage() {
         !nameLower.includes("username") &&
         !teknisiNama
       ) {
-        teknisiNama = decodeURIComponent(c.value);
+        try {
+          teknisiNama = decodeURIComponent(c.value);
+        } catch {
+          teknisiNama = c.value;
+        }
       }
 
-      const parsed = tryParseJson(c.value);
+      const parsed = tryParseObject(c.value);
       if (parsed) {
         const candidateUser =
           parsed.user || parsed.teknisi || parsed.data || parsed;
         if (!teknisiDivisi && candidateUser?.divisi) {
           teknisiDivisi = normalizeDivisi(candidateUser.divisi);
         }
-        if (!teknisiNama && candidateUser?.nama) {
-          teknisiNama = String(candidateUser.nama);
+        if (!teknisiNama && (candidateUser?.nama || candidateUser?.name)) {
+          teknisiNama = String(candidateUser.nama || candidateUser.name);
         }
-        if (!userId && candidateUser?.id) {
-          userId = String(candidateUser.id);
+        if (!userId && (candidateUser?.id || candidateUser?.userId)) {
+          userId = String(candidateUser.id || candidateUser.userId);
         }
         if (!username && candidateUser?.username) {
           username = String(candidateUser.username);
@@ -125,7 +151,7 @@ export default async function SopTeknisiPage() {
       }
     }
 
-    // 3. Fallback: jika masih belum ketemu divisinya, cek penugasan divisi teknisi di projectTeknisi / laporanHarian
+    // 3. Fallback: cek penugasan divisi teknisi di projectTeknisi jika ada
     if (!teknisiDivisi && userId && dbAny.projectTeknisi?.findFirst) {
       const assignment = await dbAny.projectTeknisi.findFirst({
         where: { teknisiId: userId },
@@ -140,27 +166,36 @@ export default async function SopTeknisiPage() {
       orderBy: { createdAt: "desc" },
     });
 
-    const filteredItems = rawItems.filter((item) => {
-      const target = normalizeDivisi(item.divisiTarget);
+    const filteredItems: SopItemData[] = rawItems
+      .filter((item) => {
+        const target = normalizeDivisi(item.divisiTarget);
 
-      if (!target || target === "ALL" || target === "SEMUA") {
-        return true;
-      }
+        if (!target || target === "ALL" || target === "SEMUA") {
+          return true;
+        }
 
-      if (!teknisiDivisi) {
-        return false;
-      }
+        if (!teknisiDivisi) {
+          return false;
+        }
 
-      return target === teknisiDivisi;
-    });
-
-    const serializedItems: SopItemData[] = JSON.parse(
-      JSON.stringify(filteredItems || []),
-    );
+        return target === teknisiDivisi;
+      })
+      .map((item) => ({
+        id: item.id,
+        judul: item.judul,
+        kategori: item.kategori,
+        divisiTarget: item.divisiTarget,
+        linkFile: item.linkFile,
+        deskripsi: item.deskripsi,
+        createdAt:
+          item.createdAt instanceof Date
+            ? item.createdAt.toISOString()
+            : item.createdAt,
+      }));
 
     return (
       <SopTeknisiClient
-        sopList={serializedItems}
+        sopList={filteredItems}
         teknisiDivisi={teknisiDivisi}
         teknisiNama={teknisiNama || "Teknisi Lapangan"}
       />

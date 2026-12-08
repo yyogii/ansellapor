@@ -22,23 +22,44 @@ export async function getSopByDivisiAction(divisiInput: string): Promise<{
 }> {
   const cleanDivisi = normalizeDivisi(divisiInput);
 
-  const rawItems = await db.sopItem.findMany({
-    orderBy: { createdAt: "desc" },
-  });
+  try {
+    const rawItems = await db.sopItem.findMany({
+      orderBy: { createdAt: "desc" },
+    });
 
-  const filtered = rawItems.filter((item) => {
-    const target = normalizeDivisi(item.divisiTarget);
-    if (!target || target === "ALL" || target === "SEMUA") {
-      return true;
-    }
-    if (!cleanDivisi || cleanDivisi === "ALL") {
-      return false;
-    }
-    return target === cleanDivisi;
-  });
+    const filtered: SopItemData[] = rawItems
+      .filter((item) => {
+        const target = normalizeDivisi(item.divisiTarget);
+        if (!target || target === "ALL" || target === "SEMUA") {
+          return true;
+        }
+        if (!cleanDivisi || cleanDivisi === "ALL") {
+          return false;
+        }
+        return target === cleanDivisi;
+      })
+      .map((item) => ({
+        id: item.id,
+        judul: item.judul,
+        kategori: item.kategori,
+        divisiTarget: item.divisiTarget,
+        linkFile: item.linkFile,
+        deskripsi: item.deskripsi,
+        createdAt:
+          item.createdAt instanceof Date
+            ? item.createdAt.toISOString()
+            : item.createdAt,
+      }));
 
-  return {
-    divisi: cleanDivisi,
-    items: JSON.parse(JSON.stringify(filtered || [])),
-  };
+    return {
+      divisi: cleanDivisi,
+      items: filtered,
+    };
+  } catch (error) {
+    console.error("Gagal mengambil SOP berdasarkan divisi:", error);
+    return {
+      divisi: cleanDivisi,
+      items: [],
+    };
+  }
 }

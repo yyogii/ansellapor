@@ -13,51 +13,82 @@ import SuccessToast from "@/components/SuccessToast";
 
 export const dynamic = "force-dynamic";
 
+function normalizeDivisiTarget(kategori: string, divisiTarget: string): string {
+  const kat = String(kategori || "")
+    .trim()
+    .toUpperCase();
+  const target = String(divisiTarget || "")
+    .trim()
+    .toUpperCase();
+
+  if (kat === "SOP_ALL") return "ALL";
+  if (!target || target === "SEMUA" || target === "UMUM") return "ALL";
+  return target;
+}
+
+function revalidateSopRoutes() {
+  revalidatePath("/admin/ansell-info/sop");
+  revalidatePath("/teknisi/sop");
+}
+
 async function createSopAction(formData: FormData) {
   "use server";
 
-  const judul = formData.get("judul") as string;
-  const kategori = formData.get("kategori") as string;
-  const divisiTarget = formData.get("divisiTarget") as string;
-  const linkFile = formData.get("linkFile") as string;
-  const deskripsi = formData.get("deskripsi") as string;
+  const judul = String(formData.get("judul") ?? "").trim();
+  const kategori = String(formData.get("kategori") ?? "SOP_ALL")
+    .trim()
+    .toUpperCase();
+  const rawDivisi = String(formData.get("divisiTarget") ?? "ALL");
+  const rawLink = String(formData.get("linkFile") ?? "").trim();
+  const deskripsi = String(formData.get("deskripsi") ?? "").trim();
 
   if (!judul || !kategori) return;
+
+  const divisiTarget = normalizeDivisiTarget(kategori, rawDivisi);
 
   await db.sopItem.create({
     data: {
       judul,
       kategori,
-      divisiTarget: divisiTarget || "ALL",
-      linkFile: linkFile || "#",
-      deskripsi,
+      divisiTarget,
+      linkFile: rawLink || "#",
+      deskripsi: deskripsi || null,
     },
   });
 
-  revalidatePath("/admin/ansell-info/sop");
+  revalidateSopRoutes();
 }
 
 async function deleteSopAction(formData: FormData) {
   "use server";
-  const id = formData.get("id") as string;
+
+  const id = String(formData.get("id") ?? "").trim();
   if (!id) return;
 
   await db.sopItem.delete({
     where: { id },
   });
 
-  revalidatePath("/admin/ansell-info/sop");
+  revalidateSopRoutes();
 }
 
 export default async function SopAdminPage({
   searchParams,
 }: {
-  searchParams: { success?: string };
+  searchParams?: Promise<{ success?: string }> | { success?: string };
 }) {
-  const successMessage = searchParams?.success;
-  const sopList = await db.sopItem.findMany({
-    orderBy: { createdAt: "desc" },
-  });
+  const resolvedParams = searchParams ? await searchParams : undefined;
+  const successMessage = resolvedParams?.success;
+
+  let sopList: Awaited<ReturnType<typeof db.sopItem.findMany>> = [];
+
+  try {
+    sopList = await db.sopItem.findMany({
+      orderBy: { createdAt: "desc" },
+    });
+  } catch (error) {
+    console.error("Gagal memuat daftar SOP & K3:", error);
+  }
 
   return (
     <div className="max-w-7xl mx-auto space-y-8 pb-12 font-sans">
@@ -176,7 +207,7 @@ export default async function SopAdminPage({
 
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#800020] to-[#500010] hover:opacity-95 text-white text-xs font-bold px-6 py-3.5 rounded-2xl transition-all shadow-md active:scale-98"
+              className="w-full inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#800020] to-[#500010] hover:opacity-95 text-white text-xs font-bold px-6 py-3.5 rounded-2xl transition-all shadow-md active:scale-98 cursor-pointer"
             >
               <BookOpen className="h-4 w-4" /> Simpan Dokumen SOP
             </button>
@@ -234,7 +265,7 @@ export default async function SopAdminPage({
                         <button
                           type="submit"
                           title="Hapus Dokumen"
-                          className="p-2 rounded-xl bg-gray-50 text-gray-400 hover:bg-rose-50 hover:text-[#800020] transition-all border border-gray-100"
+                          className="p-2 rounded-xl bg-gray-50 text-gray-400 hover:bg-rose-50 hover:text-[#800020] transition-all border border-gray-100 cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>

@@ -31,6 +31,9 @@ interface SopTeknisiClientProps {
   teknisiNama?: string;
 }
 
+const DIVISI_OPTIONS = ["CAGES", "VENTILASI", "ELECTRICAL"] as const;
+const MANUAL_DIVISI_KEY = "ansell_teknisi_divisi";
+
 function normalizeDivisiClient(val: unknown): string {
   const raw = String(val ?? "")
     .trim()
@@ -49,6 +52,15 @@ function detectSessionFromStorage(): { divisi: string; nama: string } {
 
   let foundDivisi = "";
   let foundNama = "";
+
+  try {
+    const manualDiv = normalizeDivisiClient(
+      window.localStorage.getItem(MANUAL_DIVISI_KEY),
+    );
+    if (manualDiv) foundDivisi = manualDiv;
+  } catch {
+    // abaikan error akses storage
+  }
 
   const storages = [window.localStorage, window.sessionStorage];
 
@@ -147,17 +159,35 @@ export default function SopTeknisiClient({
   const [searchQuery, setSearchQuery] = useState("");
   const [activeArticle, setActiveArticle] = useState<SopItemData | null>(null);
 
+  const applyDivisi = (divCode: string, saveManual = false) => {
+    const clean = normalizeDivisiClient(divCode);
+    if (!clean) return;
+    setCurrentDivisi(clean);
+    if (saveManual && typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(MANUAL_DIVISI_KEY, clean);
+      } catch {
+        // abaikan error akses storage
+      }
+    }
+    getSopByDivisiAction(clean)
+      .then((res) => {
+        if (res?.items) {
+          setItems(res.items);
+        }
+      })
+      .catch(() => {});
+  };
+
   useEffect(() => {
-    setCurrentDivisi(normalizeDivisiClient(teknisiDivisi));
-  }, [teknisiDivisi]);
+    const normServer = normalizeDivisiClient(teknisiDivisi);
+    setCurrentDivisi(normServer);
+    setItems(sopList);
+  }, [teknisiDivisi, sopList]);
 
   useEffect(() => {
     if (teknisiNama) setCurrentNama(teknisiNama);
   }, [teknisiNama]);
-
-  useEffect(() => {
-    setItems(sopList);
-  }, [sopList]);
 
   useEffect(() => {
     if (currentDivisi) return;
@@ -167,14 +197,7 @@ export default function SopTeknisiClient({
       setCurrentNama(detected.nama);
     }
     if (detected.divisi) {
-      setCurrentDivisi(detected.divisi);
-      getSopByDivisiAction(detected.divisi)
-        .then((res) => {
-          if (res?.items) {
-            setItems(res.items);
-          }
-        })
-        .catch(() => {});
+      applyDivisi(detected.divisi, false);
     }
   }, [currentDivisi]);
 
@@ -301,20 +324,37 @@ export default function SopTeknisiClient({
 
       {/* ================= GRID CARDS SOP & K3 ================= */}
       {filteredBooks.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center space-y-2 shadow-sm">
+        <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center space-y-4 shadow-sm">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-[#800020] border border-rose-100">
             <FileText className="h-6 w-6" />
           </div>
-          <p className="text-sm font-extrabold text-slate-800">
-            {currentDivisi
-              ? `Belum ada SOP atau Panduan K3 untuk divisi ${currentDivisi}`
-              : "Divisi teknisi belum terdeteksi pada sesi login"}
-          </p>
-          <p className="text-xs text-slate-500">
-            {currentDivisi
-              ? `Dokumen yang ditambahkan admin untuk divisi ${currentDivisi} atau semua divisi akan tampil di sini.`
-              : "Pastikan data divisi teknisi tersedia pada sesi/akun login Anda."}
-          </p>
+          <div className="space-y-1">
+            <p className="text-sm font-extrabold text-slate-800">
+              {currentDivisi
+                ? `Belum ada SOP atau Panduan K3 untuk divisi ${currentDivisi}`
+                : "Divisi teknisi belum terdeteksi pada sesi login"}
+            </p>
+            <p className="text-xs text-slate-500 max-w-md mx-auto">
+              {currentDivisi
+                ? `Dokumen yang ditambahkan admin untuk divisi ${currentDivisi} atau semua divisi akan tampil di sini.`
+                : "Pilih divisi kerja Anda di bawah ini agar dokumen SOP sesuai divisi langsung dimuat:"}
+            </p>
+          </div>
+
+          {!currentDivisi && (
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {DIVISI_OPTIONS.map((divOpt) => (
+                <button
+                  key={divOpt}
+                  type="button"
+                  onClick={() => applyDivisi(divOpt, true)}
+                  className="rounded-2xl bg-[#800020] hover:bg-[#600018] text-white px-4 py-2 text-xs font-extrabold shadow-xs transition cursor-pointer"
+                >
+                  Divisi {divOpt}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
