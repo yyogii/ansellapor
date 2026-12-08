@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   ArrowUpRight,
 } from "lucide-react";
+import { getSopByDivisiAction } from "./actions";
 
 export interface SopItemData {
   id: string;
@@ -28,6 +29,80 @@ interface SopTeknisiClientProps {
   sopList?: SopItemData[];
   teknisiDivisi?: string;
   teknisiNama?: string;
+}
+
+function normalizeDivisiClient(val: unknown): string {
+  const raw = String(val ?? "")
+    .trim()
+    .toUpperCase();
+
+  if (!raw) return "";
+  if (raw.includes("VENTIL")) return "VENTILASI";
+  if (raw.includes("ELEC")) return "ELECTRICAL";
+  if (raw.includes("CAGE")) return "CAGES";
+  if (raw === "ALL" || raw === "SEMUA") return "ALL";
+  return raw;
+}
+
+function detectSessionFromStorage(): { divisi: string; nama: string } {
+  if (typeof window === "undefined") return { divisi: "", nama: "" };
+
+  let foundDivisi = "";
+  let foundNama = "";
+
+  const storages = [window.localStorage, window.sessionStorage];
+
+  for (const store of storages) {
+    try {
+      for (let i = 0; i < store.length; i++) {
+        const key = store.key(i);
+        if (!key) continue;
+        const val = store.getItem(key);
+        if (!val) continue;
+
+        const keyLower = key.toLowerCase();
+        if (
+          !foundDivisi &&
+          (keyLower.includes("divisi") || keyLower.includes("division"))
+        ) {
+          const norm = normalizeDivisiClient(val);
+          if (norm) foundDivisi = norm;
+        }
+        if (
+          !foundNama &&
+          (keyLower.includes("nama") || keyLower.includes("name")) &&
+          !keyLower.includes("username")
+        ) {
+          if (val.length < 100 && !val.startsWith("{")) {
+            foundNama = val.replace(/^"|"$/g, "");
+          }
+        }
+
+        if (val.trim().startsWith("{")) {
+          try {
+            const parsed = JSON.parse(val);
+            const targetObj =
+              parsed?.user || parsed?.teknisi || parsed?.data || parsed;
+            if (targetObj && typeof targetObj === "object") {
+              if (!foundDivisi && targetObj.divisi) {
+                const norm = normalizeDivisiClient(targetObj.divisi);
+                if (norm) foundDivisi = norm;
+              }
+              if (!foundNama && (targetObj.nama || targetObj.name)) {
+                foundNama = String(targetObj.nama || targetObj.name);
+              }
+            }
+          } catch {
+            // abaikan jika bukan JSON valid
+          }
+        }
+      }
+    } catch {
+      // abaikan error akses storage
+    }
+  }
+
+  return { divisi: foundDivisi, nama: foundNama };
 }
 
 function formatTanggalId(dateInput?: string | Date) {
@@ -59,16 +134,49 @@ export default function SopTeknisiClient({
   teknisiDivisi = "",
   teknisiNama = "Teknisi Lapangan",
 }: SopTeknisiClientProps) {
+  const [currentDivisi, setCurrentDivisi] = useState(
+    normalizeDivisiClient(teknisiDivisi),
+  );
+  const [currentNama, setCurrentNama] = useState(
+    teknisiNama || "Teknisi Lapangan",
+  );
+  const [items, setItems] = useState<SopItemData[]>(sopList);
   const [selectedFilter, setSelectedFilter] = useState<"ALL" | "SOP" | "K3">(
     "ALL",
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [activeArticle, setActiveArticle] = useState<SopItemData | null>(null);
 
-  const normalizedDivisi = String(teknisiDivisi || "")
-    .trim()
-    .toUpperCase();
-  const divisiBadgeText = normalizedDivisi || "BELUM TERDETEKSI";
+  useEffect(() => {
+    setCurrentDivisi(normalizeDivisiClient(teknisiDivisi));
+  }, [teknisiDivisi]);
+
+  useEffect(() => {
+    if (teknisiNama) setCurrentNama(teknisiNama);
+  }, [teknisiNama]);
+
+  useEffect(() => {
+    setItems(sopList);
+  }, [sopList]);
+
+  useEffect(() => {
+    if (currentDivisi) return;
+
+    const detected = detectSessionFromStorage();
+    if (detected.nama) {
+      setCurrentNama(detected.nama);
+    }
+    if (detected.divisi) {
+      setCurrentDivisi(detected.divisi);
+      getSopByDivisiAction(detected.divisi)
+        .then((res) => {
+          if (res?.items) {
+            setItems(res.items);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [currentDivisi]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -78,10 +186,12 @@ export default function SopTeknisiClient({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const divisiBadgeText = currentDivisi || "BELUM TERDETEKSI";
+
   const filteredBooks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
-    return sopList.filter((item) => {
+    return items.filter((item) => {
       const kat = String(item.kategori || "").toUpperCase();
       if (selectedFilter === "K3" && kat !== "K3") return false;
       if (selectedFilter === "SOP" && kat === "K3") return false;
@@ -100,7 +210,7 @@ export default function SopTeknisiClient({
           .includes(q)
       );
     });
-  }, [sopList, selectedFilter, searchQuery]);
+  }, [items, selectedFilter, searchQuery]);
 
   const articleParagraphs = useMemo(() => {
     if (!activeArticle?.deskripsi) {
@@ -139,7 +249,7 @@ export default function SopTeknisiClient({
             </h1>
             <p className="text-xs font-normal text-rose-100/85 leading-relaxed">
               Dokumen SOP & K3 resmi untuk{" "}
-              <span className="font-bold text-white">{teknisiNama}</span> sesuai
+              <span className="font-bold text-white">{currentNama}</span> sesuai
               pembagian divisi. Klik kartu dokumen untuk membaca artikel
               lengkap.
             </p>
@@ -196,13 +306,13 @@ export default function SopTeknisiClient({
             <FileText className="h-6 w-6" />
           </div>
           <p className="text-sm font-extrabold text-slate-800">
-            {normalizedDivisi
-              ? `Belum ada SOP atau Panduan K3 untuk divisi ${normalizedDivisi}`
+            {currentDivisi
+              ? `Belum ada SOP atau Panduan K3 untuk divisi ${currentDivisi}`
               : "Divisi teknisi belum terdeteksi pada sesi login"}
           </p>
           <p className="text-xs text-slate-500">
-            {normalizedDivisi
-              ? `Dokumen yang ditambahkan admin untuk divisi ${normalizedDivisi} atau semua divisi akan tampil di sini.`
+            {currentDivisi
+              ? `Dokumen yang ditambahkan admin untuk divisi ${currentDivisi} atau semua divisi akan tampil di sini.`
               : "Pastikan data divisi teknisi tersedia pada sesi/akun login Anda."}
           </p>
         </div>
