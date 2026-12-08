@@ -25,7 +25,7 @@ export default async function AdminBarangKurangPage() {
 
     const serializedProjects = JSON.parse(JSON.stringify(projects || []));
 
-    return <AdminBarangKurangClient projects={serializedProjects} />;
+    return <AdminBarangKurangClient listProjects={serializedProjects} />;
   } catch (error) {
     console.error("Gagal memuat data admin barang kurang:", error);
     return (
