@@ -1,46 +1,54 @@
 import { db } from "@/lib/db";
-import DaftarTeknisiClient from "./DaftarTeknisiClient";
+import DaftarTeknisiClient, {
+  type TeknisiItem,
+  type ProjectOption,
+} from "./DaftarTeknisiClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function DaftarTeknisiPage() {
-  // Query database tetap mengikuti struktur asli.
-  const [listProjectDb, teknisiList] = await Promise.all([
-    db.project.findMany({
-      select: {
-        id: true,
-        nama: true,
-      },
-      orderBy: {
-        nama: "asc",
-      },
-    }),
+  let listProjectDb: ProjectOption[] = [];
+  let teknisiList: any[] = [];
 
-    db.user.findMany({
-      where: {
-        role: "TEKNISI",
-      },
-      include: {
-        projectAssignments: {
-          include: {
-            project: {
-              include: {
-                masterPekerjaan: true,
-                laporanHarian: {
-                  include: {
-                    detailPekerjaan: true,
+  try {
+    [listProjectDb, teknisiList] = await Promise.all([
+      db.project.findMany({
+        select: {
+          id: true,
+          nama: true,
+        },
+        orderBy: {
+          nama: "asc",
+        },
+      }),
+
+      db.user.findMany({
+        where: {
+          role: "TEKNISI",
+        },
+        include: {
+          projectAssignments: {
+            include: {
+              project: {
+                include: {
+                  masterPekerjaan: true,
+                  laporanHarian: {
+                    include: {
+                      detailPekerjaan: true,
+                    },
                   },
                 },
               },
             },
           },
         },
-      },
-    }),
-  ]);
+      }),
+    ]);
+  } catch (error) {
+    console.error("Gagal memuat data daftar teknisi:", error);
+  }
 
-  // Menghitung status dan mengambil project teknisi.
-  const dataTeknisi = teknisiList.map((t: any) => {
+  const dataTeknisi: TeknisiItem[] = teknisiList.map((t: any) => {
     const activeAssignment =
       t.projectAssignments?.find(
         (pa: any) => pa?.project?.status === "Aktif",
@@ -50,7 +58,7 @@ export default async function DaftarTeknisiPage() {
 
     const project = activeAssignment?.project || null;
 
-    let statusLabel = "Standby";
+    let statusLabel: TeknisiItem["status"] = "Standby";
 
     if (t.status === "TIDAK_AKTIF" || t.isAktif === false) {
       statusLabel = "Tidak Aktif";
@@ -59,12 +67,12 @@ export default async function DaftarTeknisiPage() {
     }
 
     return {
-      id: t.id,
+      id: String(t.id),
       nama: t.nama || "Tanpa Nama",
       username: t.username || t.email?.split("@")[0] || "-",
       noHp: t.noHp || "",
       foto: t.foto || null,
-      divisi: (t.divisi || activeAssignment?.divisi || "Umum").trim(),
+      divisi: String(t.divisi || activeAssignment?.divisi || "Umum").trim(),
       jabatan: t.jabatan || "Teknisi",
       projectNama: project?.nama || "Belum ada project",
       projectLokasi: project?.lokasi || "-",
@@ -72,15 +80,11 @@ export default async function DaftarTeknisiPage() {
     };
   });
 
-  // Statistik keseluruhan, bukan hanya hasil filter.
   const totalTeknisi = dataTeknisi.length;
-
   const totalProjectAktif = dataTeknisi.filter(
     (t) => t.status === "Aktif",
   ).length;
-
   const totalStandby = dataTeknisi.filter((t) => t.status === "Standby").length;
-
   const totalTidakAktif = dataTeknisi.filter(
     (t) => t.status === "Tidak Aktif",
   ).length;

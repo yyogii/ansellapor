@@ -2,25 +2,24 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 import {
   Users,
+  UserCheck,
+  Clock,
+  UserX,
+  Search,
+  FileDown,
   Plus,
   MapPin,
-  Edit3,
   Briefcase,
-  Layers,
-  Filter,
+  Phone,
+  Pencil,
   RotateCcw,
-  FolderKanban,
-  Clock,
-  Ban,
-  MoreHorizontal,
-  Download,
-  ArrowUpDown,
-  FileText,
 } from "lucide-react";
 
-type Teknisi = {
+export interface TeknisiItem {
   id: string;
   nama: string;
   username: string;
@@ -30,963 +29,524 @@ type Teknisi = {
   jabatan: string;
   projectNama: string;
   projectLokasi: string;
-  status: string;
-};
+  status: "Aktif" | "Standby" | "Tidak Aktif" | string;
+}
 
-type Project = {
+export interface ProjectOption {
   id: string;
   nama: string;
-};
+}
 
-type Props = {
-  teknisiList: Teknisi[];
-  listProjectDb: Project[];
+interface DaftarTeknisiClientProps {
+  teknisiList: TeknisiItem[];
+  listProjectDb: ProjectOption[];
   totalTeknisi: number;
   totalProjectAktif: number;
   totalStandby: number;
   totalTidakAktif: number;
-};
+}
 
-export default function DaftarTeknisiClient({
-  teknisiList,
-  listProjectDb,
-  totalTeknisi,
-  totalProjectAktif,
-  totalStandby,
-  totalTidakAktif,
-}: Props) {
-  // FILTER
-  const [divisi, setDivisi] = useState("Semua");
-  const [jabatan, setJabatan] = useState("Semua");
-  const [project, setProject] = useState("Semua");
-  const [status, setStatus] = useState("Semua");
-
-  // SORTING
-  const [sortBy, setSortBy] = useState("nama");
-  const [sortOrder, setSortOrder] = useState("asc");
-
-  const tanggalCetak = new Date().toLocaleDateString("id-ID", {
-    day: "numeric",
+function formatTanggalExport(date = new Date()) {
+  return date.toLocaleDateString("id-ID", {
+    day: "2-digit",
     month: "long",
     year: "numeric",
   });
+}
 
-  // PILIHAN FILTER BERDASARKAN DATA DATABASE
-  const pilihanDivisi = useMemo(() => {
-    return Array.from(
-      new Set(
-        teknisiList.map((t) => t.divisi).filter((v) => v && v.trim() !== ""),
-      ),
-    ).sort((a, b) => a.localeCompare(b, "id"));
+function formatFileDate(date = new Date()) {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const dd = String(date.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+export default function DaftarTeknisiClient({
+  teknisiList = [],
+  listProjectDb = [],
+  totalTeknisi = 0,
+  totalProjectAktif = 0,
+  totalStandby = 0,
+  totalTidakAktif = 0,
+}: DaftarTeknisiClientProps) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedDivisi, setSelectedDivisi] = useState("ALL");
+  const [selectedStatus, setSelectedStatus] = useState("ALL");
+  const [selectedProject, setSelectedProject] = useState("ALL");
+  const [isExporting, setIsExporting] = useState(false);
+
+  const divisiOptions = useMemo(() => {
+    const set = new Set<string>();
+    teknisiList.forEach((t) => {
+      if (t.divisi) set.add(t.divisi);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [teknisiList]);
 
-  const pilihanJabatan = useMemo(() => {
-    return Array.from(
-      new Set(
-        teknisiList.map((t) => t.jabatan).filter((v) => v && v.trim() !== ""),
-      ),
-    ).sort((a, b) => a.localeCompare(b, "id"));
-  }, [teknisiList]);
-
-  // FILTER DAN SORTING LANGSUNG TANPA REQUEST KE SERVER
   const filteredTeknisi = useMemo(() => {
-    const result = teknisiList.filter((t) => {
+    const q = searchQuery.trim().toLowerCase();
+
+    return teknisiList.filter((t) => {
       if (
-        divisi !== "Semua" &&
-        t.divisi.toLowerCase() !== divisi.toLowerCase()
+        selectedDivisi !== "ALL" &&
+        t.divisi.toUpperCase() !== selectedDivisi.toUpperCase()
       ) {
         return false;
       }
 
-      if (jabatan !== "Semua" && t.jabatan !== jabatan) {
+      if (selectedStatus !== "ALL" && t.status !== selectedStatus) {
         return false;
       }
 
-      if (project !== "Semua" && t.projectNama !== project) {
-        return false;
+      if (selectedProject !== "ALL") {
+        const targetProj = listProjectDb.find((p) => p.id === selectedProject);
+        if (targetProj && t.projectNama !== targetProj.nama) {
+          return false;
+        }
       }
 
-      if (status !== "Semua" && t.status !== status) {
-        return false;
-      }
+      if (!q) return true;
 
-      return true;
+      return (
+        t.nama.toLowerCase().includes(q) ||
+        t.username.toLowerCase().includes(q) ||
+        t.divisi.toLowerCase().includes(q) ||
+        t.jabatan.toLowerCase().includes(q) ||
+        t.projectNama.toLowerCase().includes(q) ||
+        t.projectLokasi.toLowerCase().includes(q) ||
+        t.noHp.toLowerCase().includes(q)
+      );
     });
+  }, [
+    teknisiList,
+    searchQuery,
+    selectedDivisi,
+    selectedStatus,
+    selectedProject,
+    listProjectDb,
+  ]);
 
-    result.sort((a, b) => {
-      let valueA = "";
-      let valueB = "";
+  const handleResetFilters = () => {
+    setSearchQuery("");
+    setSelectedDivisi("ALL");
+    setSelectedStatus("ALL");
+    setSelectedProject("ALL");
+  };
 
-      switch (sortBy) {
-        case "nama":
-          valueA = a.nama;
-          valueB = b.nama;
-          break;
-
-        case "divisi":
-          valueA = a.divisi;
-          valueB = b.divisi;
-          break;
-
-        case "jabatan":
-          valueA = a.jabatan;
-          valueB = b.jabatan;
-          break;
-
-        case "project":
-          valueA = a.projectNama;
-          valueB = b.projectNama;
-          break;
-
-        case "status":
-          valueA = a.status;
-          valueB = b.status;
-          break;
-
-        default:
-          valueA = a.nama;
-          valueB = b.nama;
-      }
-
-      const comparison = valueA.localeCompare(valueB, "id", {
-        sensitivity: "base",
-        numeric: true,
+  const handleExportPdf = () => {
+    try {
+      setIsExporting(true);
+      const now = new Date();
+      const doc = new jsPDF({
+        orientation: "landscape",
+        unit: "mm",
+        format: "a4",
       });
 
-      return sortOrder === "asc" ? comparison : -comparison;
-    });
-
-    return result;
-  }, [teknisiList, divisi, jabatan, project, status, sortBy, sortOrder]);
-
-  // RESET FILTER
-  function resetFilter() {
-    setDivisi("Semua");
-    setJabatan("Semua");
-    setProject("Semua");
-    setStatus("Semua");
-    setSortBy("nama");
-    setSortOrder("asc");
-  }
-
-  // EXPORT PDF MELALUI PRINT BROWSER
-  function exportPDF() {
-    window.print();
-  }
-
-  return (
-    <>
-      {/* STYLE KHUSUS PDF */}
-      <style jsx global>{`
-        @page {
-          size: A4 landscape;
-          margin: 12mm;
-        }
-
-        @media print {
-          html,
-          body {
-            background: #ffffff !important;
-            color: #222222 !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-
-          body * {
-            visibility: hidden !important;
-          }
-
-          #ansellap or-print,
-          #ansellap or-print * {
-            visibility: visible !important;
-          }
-
-          #ansellap or-print {
-            display: block !important;
-            position: absolute !important;
-            top: 0 !important;
-            left: 0 !important;
-            width: 100% !important;
-            padding: 0 !important;
-            margin: 0 !important;
-            background: #ffffff !important;
-          }
-
-          .no-print {
-            display: none !important;
-          }
-
-          .pdf-header {
-            background: #800020 !important;
-            color: #ffffff !important;
-            padding: 22px 25px !important;
-            margin-bottom: 18px !important;
-          }
-
-          .pdf-table {
-            width: 100% !important;
-            border-collapse: collapse !important;
-            font-size: 10px !important;
-          }
-
-          .pdf-table thead {
-            display: table-header-group !important;
-          }
-
-          .pdf-table th {
-            background: #800020 !important;
-            color: #ffffff !important;
-            border: 1px solid #800020 !important;
-            padding: 10px 8px !important;
-            text-align: left !important;
-            font-weight: bold !important;
-          }
-
-          .pdf-table td {
-            border: none !important;
-            padding: 9px 8px !important;
-            color: #333333 !important;
-            vertical-align: middle !important;
-          }
-
-          .pdf-table tbody tr:nth-child(even) {
-            background: #f1f1f1 !important;
-          }
-
-          .pdf-table tbody tr:nth-child(odd) {
-            background: #ffffff !important;
-          }
-
-          .pdf-table tr {
-            page-break-inside: avoid !important;
-          }
-
-          .pdf-summary {
-            display: flex !important;
-            gap: 12px !important;
-            margin-bottom: 16px !important;
-          }
-
-          .pdf-summary-item {
-            flex: 1 !important;
-            border: 1px solid #dddddd !important;
-            padding: 11px !important;
-          }
-
-          .pdf-footer {
-            margin-top: 20px !important;
-            border-top: 1px solid #dddddd !important;
-            padding-top: 10px !important;
-            font-size: 9px !important;
-            color: #777777 !important;
-          }
-        }
-
-        @media screen {
-          #ansellap or-print {
-            display: none;
-          }
-        }
-      `}</style>
-
-      <div className="mx-auto max-w-7xl space-y-6 px-3 pb-12 font-sans text-gray-800 sm:px-6">
-        {/* BREADCRUMB */}
-
-        <div className="flex items-center gap-2 text-xs font-medium text-gray-500">
-          <span>Manajemen Teknisi</span>
-          <span>/</span>
-          <span className="font-bold text-gray-900">Daftar Teknisi</span>
-        </div>
-
-        {/* HEADER */}
-
-        <div className="relative flex flex-col justify-between gap-6 overflow-hidden rounded-3xl border border-rose-950/25 bg-gradient-to-r from-[#400010] via-[#800020] to-[#200008] p-6 text-white shadow-xl sm:flex-row sm:items-center sm:p-8">
-          <div className="relative z-10 flex items-center gap-4 sm:gap-5">
-            <div className="shrink-0 rounded-2xl border border-white/15 bg-white/10 p-3.5">
-              <Users className="h-7 w-7" />
-            </div>
-
-            <div>
-              <h1 className="text-2xl font-extrabold tracking-tight">
-                Daftar Teknisi
-              </h1>
-
-              <p className="mt-1 text-xs font-medium text-rose-100/80 sm:text-sm">
-                Kelola data teknisi yang bertugas di setiap project.
-              </p>
-            </div>
-          </div>
-
-          <Link
-            href="/admin/teknisi/tambah"
-            className="relative z-10 inline-flex items-center justify-center gap-2 rounded-2xl bg-white px-6 py-3.5 text-xs font-bold text-[#800020] shadow-lg transition hover:bg-rose-50"
-          >
-            <Plus className="h-4 w-4" />
-            Tambah Teknisi
-          </Link>
-
-          <div className="pointer-events-none absolute -bottom-12 -right-12 h-48 w-48 rounded-full bg-rose-500/10 blur-3xl" />
-        </div>
-
-        {/* STATISTIK */}
-
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard
-            icon={<Users className="h-5 w-5" />}
-            label="Total Teknisi"
-            value={totalTeknisi}
-            suffix="Semua"
-            color="rose"
-          />
-
-          <StatCard
-            icon={<FolderKanban className="h-5 w-5" />}
-            label="Project Aktif"
-            value={totalProjectAktif}
-            suffix="Bertugas"
-            color="green"
-          />
-
-          <StatCard
-            icon={<Clock className="h-5 w-5" />}
-            label="Standby"
-            value={totalStandby}
-            suffix="Siap"
-            color="amber"
-          />
-
-          <StatCard
-            icon={<Ban className="h-5 w-5" />}
-            label="Tidak Aktif"
-            value={totalTidakAktif}
-            suffix="Cuti"
-            color="gray"
-          />
-        </div>
-
-        {/* FILTER DAN SORTING DALAM SATU CARD */}
-
-        <div className="rounded-3xl border border-gray-200/80 bg-white p-5 shadow-sm sm:p-6">
-          <div className="mb-5 flex flex-col justify-between gap-3 border-b border-gray-100 pb-4 sm:flex-row sm:items-center">
-            <div>
-              <h2 className="flex items-center gap-2 text-sm font-black text-gray-900">
-                <Filter className="h-4 w-4 text-[#800020]" />
-                Filter & Pengurutan Data
-              </h2>
-
-              <p className="mt-1 text-[11px] text-gray-400">
-                Tabel akan diperbarui otomatis saat pilihan diubah.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={resetFilter}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-xs font-bold text-gray-600 transition hover:bg-gray-100"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset Filter
-            </button>
-          </div>
-
-          {/* FILTER */}
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <FilterSelect
-              label="Divisi"
-              icon={<Layers className="h-3.5 w-3.5" />}
-              value={divisi}
-              onChange={setDivisi}
-            >
-              <option value="Semua">Semua Divisi</option>
-              {pilihanDivisi.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </FilterSelect>
-
-            <FilterSelect
-              label="Jabatan"
-              icon={<Briefcase className="h-3.5 w-3.5" />}
-              value={jabatan}
-              onChange={setJabatan}
-            >
-              <option value="Semua">Semua Jabatan</option>
-              {pilihanJabatan.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </FilterSelect>
-
-            <FilterSelect
-              label="Project Aktif"
-              icon={<FolderKanban className="h-3.5 w-3.5" />}
-              value={project}
-              onChange={setProject}
-            >
-              <option value="Semua">Semua Project</option>
-              {listProjectDb.map((item) => (
-                <option key={item.id} value={item.nama}>
-                  {item.nama}
-                </option>
-              ))}
-              <option value="Belum ada project">Belum ada project</option>
-            </FilterSelect>
-
-            <FilterSelect
-              label="Status"
-              icon={<Users className="h-3.5 w-3.5" />}
-              value={status}
-              onChange={setStatus}
-            >
-              <option value="Semua">Semua Status</option>
-              <option value="Aktif">Aktif</option>
-              <option value="Standby">Standby</option>
-              <option value="Tidak Aktif">Tidak Aktif</option>
-            </FilterSelect>
-          </div>
-
-          {/* SORTING */}
-
-          <div className="mt-5 grid grid-cols-1 gap-3 border-t border-gray-100 pt-5 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="space-y-1.5 xl:col-span-2">
-              <label className="flex items-center gap-1.5 text-[11px] font-bold text-gray-500">
-                <ArrowUpDown className="h-3.5 w-3.5 text-[#800020]" />
-                Urutkan Berdasarkan
-              </label>
-
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs font-semibold text-gray-700 outline-none transition focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/10"
-              >
-                <option value="nama">Nama Teknisi</option>
-                <option value="divisi">Divisi</option>
-                <option value="jabatan">Jabatan</option>
-                <option value="project">Project Aktif</option>
-                <option value="status">Status</option>
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-[11px] font-bold text-gray-500">
-                Urutan
-              </label>
-
-              <select
-                value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value)}
-                className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs font-semibold text-gray-700 outline-none transition focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/10"
-              >
-                <option value="asc">A - Z</option>
-                <option value="desc">Z - A</option>
-              </select>
-            </div>
-
-            <div className="flex items-end">
-              <div className="flex w-full items-center justify-between rounded-xl bg-rose-50 px-4 py-2.5 text-xs font-bold text-[#800020]">
-                <span>Hasil Filter</span>
-                <span>{filteredTeknisi.length} Teknisi</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* TABEL DATA */}
-
-        <div className="space-y-5 rounded-3xl border border-gray-200/80 bg-white p-4 shadow-sm sm:p-6 md:p-8">
-          <div className="flex flex-col justify-between gap-3 border-b border-gray-100 pb-4 sm:flex-row sm:items-center">
-            <div>
-              <h2 className="text-sm font-black text-gray-900">Data Teknisi</h2>
-
-              <p className="mt-1 text-[11px] text-gray-400">
-                Menampilkan {filteredTeknisi.length} dari {totalTeknisi}{" "}
-                teknisi.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={exportPDF}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#800020] px-5 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#600018] active:scale-95"
-            >
-              <Download className="h-4 w-4" />
-              Export PDF
-            </button>
-          </div>
-
-          {/* DESKTOP TABLE */}
-
-          <div className="hidden overflow-x-auto rounded-2xl border border-gray-100 lg:block">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-gray-100 bg-gray-50/70 text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                  <th className="w-12 px-4 py-4 text-center">No</th>
-                  <th className="px-4 py-4">Nama Teknisi</th>
-                  <th className="px-4 py-4">Username</th>
-                  <th className="px-4 py-4">Divisi</th>
-                  <th className="px-4 py-4">Jabatan</th>
-                  <th className="px-4 py-4">Project Aktif</th>
-                  <th className="px-4 py-4">Status</th>
-                  <th className="w-24 px-4 py-4 text-center">Aksi</th>
-                </tr>
-              </thead>
-
-              <tbody className="divide-y divide-gray-50">
-                {filteredTeknisi.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={8}
-                      className="py-12 text-center italic text-gray-400"
-                    >
-                      Tidak ada data teknisi yang sesuai dengan filter.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredTeknisi.map((t, index) => (
-                    <tr
-                      key={t.id}
-                      className="group transition hover:bg-gray-50/80"
-                    >
-                      <td className="px-4 py-4 text-center font-bold text-gray-400">
-                        {index + 1}
-                      </td>
-
-                      <td className="px-4 py-4">
-                        <div className="flex items-center gap-3">
-                          <Avatar teknisi={t} />
-
-                          <div>
-                            <p className="font-bold text-gray-900 transition group-hover:text-[#800020]">
-                              {t.nama}
-                            </p>
-
-                            <p className="mt-0.5 text-[10px] text-gray-400">
-                              {t.noHp || "Tanpa Nomor HP"}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-4 py-4 font-medium text-gray-600">
-                        {t.username}
-                      </td>
-
-                      <td className="px-4 py-4">
-                        <span className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-gray-100/80 px-3 py-1.5 text-[10px] font-semibold text-gray-700">
-                          <Layers className="h-3 w-3 text-[#800020]" />
-                          {t.divisi}
-                        </span>
-                      </td>
-
-                      <td className="px-4 py-4">
-                        <span className="inline-flex items-center gap-1.5 rounded-xl border border-rose-100 bg-rose-50/60 px-3 py-1.5 text-[10px] font-semibold text-[#800020]">
-                          <Briefcase className="h-3 w-3" />
-                          {t.jabatan}
-                        </span>
-                      </td>
-
-                      <td className="px-4 py-4">
-                        {t.projectNama !== "Belum ada project" ? (
-                          <div>
-                            <p className="text-[11px] font-bold text-gray-800">
-                              {t.projectNama}
-                            </p>
-
-                            <span className="mt-0.5 flex items-center gap-1 text-[10px] text-gray-400">
-                              <MapPin className="h-2.5 w-2.5" />
-                              {t.projectLokasi}
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-[11px] italic text-gray-400">
-                            Belum ada project
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="px-4 py-4">
-                        <StatusBadge status={t.status} />
-                      </td>
-
-                      <td className="px-4 py-4 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <Link
-                            href={`/admin/teknisi/edit/${t.id}`}
-                            className="rounded-xl border border-gray-200 bg-white p-2 text-gray-600 shadow-sm transition hover:border-rose-200 hover:bg-rose-50 hover:text-[#800020]"
-                            title="Edit Teknisi"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                          </Link>
-
-                          <button
-                            type="button"
-                            className="rounded-xl border border-gray-200 bg-white p-2 text-gray-600 shadow-sm transition hover:bg-gray-50"
-                            title="Menu Lainnya"
-                          >
-                            <MoreHorizontal className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {/* MOBILE CARD */}
-
-          <div className="space-y-3 lg:hidden">
-            {filteredTeknisi.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-gray-200 bg-gray-50 py-12 text-center text-xs italic text-gray-400">
-                Tidak ada data teknisi yang sesuai dengan filter.
-              </div>
-            ) : (
-              filteredTeknisi.map((t, index) => (
-                <div
-                  key={t.id}
-                  className="space-y-3.5 rounded-2xl border border-gray-200/80 bg-white p-4 transition hover:border-rose-200"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <Avatar teknisi={t} />
-
-                      <div className="min-w-0">
-                        <div className="mb-1 flex items-center gap-2">
-                          <span className="text-[10px] font-bold text-gray-400">
-                            #{index + 1}
-                          </span>
-
-                          <StatusBadge status={t.status} />
-                        </div>
-
-                        <h3 className="truncate text-sm font-bold text-gray-900">
-                          {t.nama}
-                        </h3>
-
-                        <p className="truncate text-[10px] text-gray-400">
-                          @{t.username}
-                        </p>
-                      </div>
-                    </div>
-
-                    <Link
-                      href={`/admin/teknisi/edit/${t.id}`}
-                      className="rounded-xl border border-gray-200 p-2 text-gray-600"
-                      title="Edit Teknisi"
-                    >
-                      <Edit3 className="h-3.5 w-3.5" />
-                    </Link>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 border-t border-gray-100 pt-3">
-                    <div>
-                      <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-gray-400">
-                        Divisi
-                      </p>
-
-                      <span className="inline-flex rounded-lg bg-gray-100 px-2.5 py-1 text-[10px] font-semibold text-gray-700">
-                        {t.divisi}
-                      </span>
-                    </div>
-
-                    <div>
-                      <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-gray-400">
-                        Jabatan
-                      </p>
-
-                      <span className="inline-flex rounded-lg bg-rose-50 px-2.5 py-1 text-[10px] font-semibold text-[#800020]">
-                        {t.jabatan}
-                      </span>
-                    </div>
-
-                    <div className="col-span-2">
-                      <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-gray-400">
-                        Project Aktif
-                      </p>
-
-                      <p className="text-xs font-bold text-gray-800">
-                        {t.projectNama}
-                      </p>
-
-                      <p className="mt-0.5 flex items-center gap-1 text-[10px] text-gray-400">
-                        <MapPin className="h-3 w-3" />
-                        {t.projectLokasi}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-
-          {/* FOOTER */}
-
-          <div className="flex flex-col justify-between gap-2 border-t border-gray-100 pt-4 text-[11px] text-gray-500 sm:flex-row sm:items-center">
-            <p>
-              Menampilkan{" "}
-              <strong className="text-gray-800">
-                {filteredTeknisi.length}
-              </strong>{" "}
-              dari <strong className="text-gray-800">{totalTeknisi}</strong>{" "}
-              data teknisi.
-            </p>
-
-            <p className="font-medium text-gray-400">
-              ANSELLAPOR · Manajemen Teknisi
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* AREA KHUSUS PDF */}
-
-      <div id="ansellap or-print">
-        <div className="pdf-header">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-2xl font-black tracking-wide">ANSELLAPOR</h1>
-
-              <p className="mt-1 text-xs font-semibold tracking-widest text-rose-100">
-                SISTEM INFORMASI PELAPORAN DAN MONITORING
-              </p>
-            </div>
-
-            <FileText className="h-10 w-10 text-white/80" />
-          </div>
-
-          <div className="mt-6 border-t border-white/20 pt-4">
-            <h2 className="text-lg font-extrabold">LAPORAN DATA TEKNISI</h2>
-
-            <p className="mt-1 text-xs text-rose-100">
-              Tanggal Cetak: {tanggalCetak}
-            </p>
-          </div>
-        </div>
-
-        {/* RINGKASAN PDF */}
-
-        <div className="pdf-summary">
-          <PrintSummary label="Total Teknisi" value={filteredTeknisi.length} />
-
-          <PrintSummary
-            label="Aktif"
-            value={filteredTeknisi.filter((t) => t.status === "Aktif").length}
-          />
-
-          <PrintSummary
-            label="Standby"
-            value={filteredTeknisi.filter((t) => t.status === "Standby").length}
-          />
-
-          <PrintSummary
-            label="Tidak Aktif"
-            value={
-              filteredTeknisi.filter((t) => t.status === "Tidak Aktif").length
-            }
-          />
-        </div>
-
-        {/* FILTER YANG DIGUNAKAN */}
-
-        <div className="mb-4 text-[10px] text-gray-600">
-          <strong>Filter laporan:</strong> Divisi: {divisi} | Jabatan: {jabatan}{" "}
-          | Project: {project} | Status: {status}
-        </div>
-
-        {/* TABEL PDF */}
-
-        <table className="pdf-table">
-          <thead>
-            <tr>
-              <th style={{ width: "35px" }}>No</th>
-              <th>Nama Teknisi</th>
-              <th>Username</th>
-              <th>Nomor HP</th>
-              <th>Divisi</th>
-              <th>Jabatan</th>
-              <th>Project Aktif</th>
-              <th>Lokasi</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {filteredTeknisi.map((t, index) => (
-              <tr key={t.id}>
-                <td>{index + 1}</td>
-                <td>{t.nama}</td>
-                <td>{t.username}</td>
-                <td>{t.noHp || "-"}</td>
-                <td>{t.divisi}</td>
-                <td>{t.jabatan}</td>
-                <td>{t.projectNama}</td>
-                <td>{t.projectLokasi}</td>
-                <td>{t.status}</td>
-              </tr>
-            ))}
-
-            {filteredTeknisi.length === 0 && (
-              <tr>
-                <td colSpan={9} className="text-center">
-                  Tidak ada data teknisi.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-
-        <div className="pdf-footer">
-          <p>Dokumen ini dibuat secara otomatis melalui sistem ANSELLAPOR.</p>
-          <p className="mt-1">Laporan Data Teknisi · Administrator</p>
-        </div>
-      </div>
-    </>
-  );
-}
-
-// ========================================================
-// KOMPONEN STATISTIK
-// ========================================================
-
-function StatCard({
-  icon,
-  label,
-  value,
-  suffix,
-  color,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: number;
-  suffix: string;
-  color: "rose" | "green" | "amber" | "gray";
-}) {
-  const styles = {
-    rose: "border-rose-100 bg-rose-50 text-[#800020]",
-    green: "border-emerald-100 bg-emerald-50 text-emerald-600",
-    amber: "border-amber-100 bg-amber-50 text-amber-600",
-    gray: "border-gray-200 bg-gray-100 text-gray-500",
+      // Header Banner Maroon (#800020)
+      doc.setFillColor(128, 0, 32);
+      doc.rect(0, 0, 297, 28, "F");
+
+      doc.setTextColor(255, 255, 255);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(15);
+      doc.text("REKAP DATA TEKNISI — ANSELLAPOR", 14, 12);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9.5);
+      doc.text(
+        `Dicetak pada: ${formatTanggalExport(now)} | Total Ditampilkan: ${filteredTeknisi.length} dari ${totalTeknisi} Teknisi`,
+        14,
+        20,
+      );
+
+      // Ringkasan filter aktif & statistik
+      const filterInfo: string[] = [];
+      if (selectedDivisi !== "ALL")
+        filterInfo.push(`Divisi: ${selectedDivisi}`);
+      if (selectedStatus !== "ALL")
+        filterInfo.push(`Status: ${selectedStatus}`);
+      if (selectedProject !== "ALL") {
+        const projName =
+          listProjectDb.find((p) => p.id === selectedProject)?.nama ||
+          selectedProject;
+        filterInfo.push(`Project: ${projName}`);
+      }
+      if (searchQuery.trim())
+        filterInfo.push(`Pencarian: "${searchQuery.trim()}"`);
+
+      doc.setTextColor(51, 65, 85);
+      doc.setFontSize(9);
+      doc.setFont("helvetica", "bold");
+      doc.text(
+        `Ringkasan Keseluruhan: Total ${totalTeknisi} | Aktif ${totalProjectAktif} | Standby ${totalStandby} | Tidak Aktif ${totalTidakAktif}`,
+        14,
+        36,
+      );
+
+      if (filterInfo.length > 0) {
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+        doc.text(`Filter Aktif: ${filterInfo.join(" • ")}`, 14, 41.5);
+      }
+
+      const tableRows = filteredTeknisi.map((item, idx) => [
+        String(idx + 1),
+        item.nama,
+        item.username,
+        item.divisi,
+        item.jabatan,
+        item.projectNama,
+        item.projectLokasi,
+        item.noHp || "-",
+        item.status,
+      ]);
+
+      autoTable(doc, {
+        startY: filterInfo.length > 0 ? 45 : 40,
+        head: [
+          [
+            "No",
+            "Nama Teknisi",
+            "Username",
+            "Divisi",
+            "Jabatan",
+            "Project Aktif",
+            "Lokasi",
+            "No. HP",
+            "Status",
+          ],
+        ],
+        body:
+          tableRows.length > 0
+            ? tableRows
+            : [
+                [
+                  "-",
+                  "Tidak ada data teknisi sesuai filter",
+                  "-",
+                  "-",
+                  "-",
+                  "-",
+                  "-",
+                  "-",
+                  "-",
+                ],
+              ],
+        theme: "grid",
+        styles: {
+          font: "helvetica",
+          fontSize: 8.5,
+          cellPadding: 2.5,
+          textColor: [30, 41, 59],
+          valign: "middle",
+        },
+        headStyles: {
+          fillColor: [128, 0, 32],
+          textColor: [255, 255, 255],
+          fontStyle: "bold",
+          halign: "left",
+        },
+        alternateRowStyles: {
+          fillColor: [255, 241, 242],
+        },
+        columnStyles: {
+          0: { halign: "center", cellWidth: 10 },
+          7: { cellWidth: 28 },
+          8: { halign: "center", cellWidth: 22 },
+        },
+        margin: { left: 14, right: 14 },
+        didDrawPage: (data) => {
+          const pageCount = doc.getNumberOfPages();
+          doc.setFontSize(8);
+          doc.setTextColor(100, 116, 139);
+          doc.text(
+            `AnsellLapor • Halaman ${data.pageNumber} dari ${pageCount}`,
+            14,
+            doc.internal.pageSize.getHeight() - 8,
+          );
+        },
+      });
+
+      doc.save(`daftar-teknisi-${formatFileDate(now)}.pdf`);
+    } catch (error) {
+      console.error("Gagal mengekspor PDF daftar teknisi:", error);
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (
-    <div className="flex items-center gap-3 rounded-2xl border border-gray-200/80 bg-white p-3.5 shadow-sm sm:gap-4 sm:p-4">
-      <div className={`shrink-0 rounded-xl border p-2.5 ${styles[color]}`}>
-        {icon}
-      </div>
-
-      <div className="min-w-0">
-        <p className="truncate text-[10px] font-semibold uppercase tracking-wider text-gray-400 sm:text-[11px]">
-          {label}
-        </p>
-
-        <h3 className="truncate text-base font-black text-gray-900 sm:text-lg">
-          {value}{" "}
-          <span className="hidden text-[10px] font-medium text-gray-400 sm:inline">
-            {suffix}
+    <div className="mx-auto max-w-7xl space-y-6 pb-12 font-sans">
+      {/* HEADER BANNER */}
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#400010] via-[#800020] to-[#200008] p-6 sm:p-8 text-white shadow-xl border border-rose-950/25 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div className="space-y-1.5">
+          <span className="inline-flex items-center gap-2 rounded-full bg-rose-950/60 px-3.5 py-1 text-[11px] font-semibold text-rose-200 border border-rose-900/50">
+            <span className="h-2 w-2 rounded-full bg-rose-400 animate-pulse" />
+            Manajemen SDM Lapangan
           </span>
-        </h3>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            Daftar Teknisi
+          </h1>
+          <p className="text-xs sm:text-sm text-rose-100/85">
+            Kelola data teknisi, divisi penugasan, status project, dan ekspor
+            rekap laporan dalam format PDF.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={handleExportPdf}
+            disabled={isExporting}
+            className="inline-flex items-center gap-2 rounded-2xl bg-white/10 hover:bg-white/20 disabled:opacity-60 border border-white/20 px-4 py-2.5 text-xs font-bold text-white backdrop-blur-md transition cursor-pointer"
+          >
+            <FileDown className="h-4 w-4 text-rose-200" />
+            <span>{isExporting ? "Menyiapkan PDF..." : "Export PDF"}</span>
+          </button>
+
+          <Link
+            href="/admin/teknisi/tambah"
+            className="inline-flex items-center gap-2 rounded-2xl bg-white text-[#800020] hover:bg-rose-50 px-4 py-2.5 text-xs font-extrabold shadow-md transition"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Tambah Teknisi</span>
+          </Link>
+        </div>
       </div>
-    </div>
-  );
-}
 
-// ========================================================
-// KOMPONEN FILTER
-// ========================================================
+      {/* STATISTIK RINGKASAN */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-3xl bg-white p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              Total Teknisi
+            </p>
+            <p className="mt-1 text-2xl font-black text-slate-900">
+              {totalTeknisi}
+            </p>
+          </div>
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-rose-50 text-[#800020] border border-rose-100">
+            <Users className="h-5 w-5" />
+          </div>
+        </div>
 
-function FilterSelect({
-  label,
-  icon,
-  value,
-  onChange,
-  children,
-}: {
-  label: string;
-  icon: React.ReactNode;
-  value: string;
-  onChange: (value: string) => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <label className="flex items-center gap-1.5 text-[11px] font-bold text-gray-500">
-        <span className="text-[#800020]">{icon}</span>
-        {label}
-      </label>
+        <div className="rounded-3xl bg-white p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              Project Aktif
+            </p>
+            <p className="mt-1 text-2xl font-black text-emerald-700">
+              {totalProjectAktif}
+            </p>
+          </div>
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-100">
+            <UserCheck className="h-5 w-5" />
+          </div>
+        </div>
 
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs font-medium text-gray-700 outline-none transition focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/10"
-      >
-        {children}
-      </select>
-    </div>
-  );
-}
+        <div className="rounded-3xl bg-white p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              Standby
+            </p>
+            <p className="mt-1 text-2xl font-black text-amber-700">
+              {totalStandby}
+            </p>
+          </div>
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-50 text-amber-700 border border-amber-100">
+            <Clock className="h-5 w-5" />
+          </div>
+        </div>
 
-// ========================================================
-// KOMPONEN AVATAR
-// ========================================================
+        <div className="rounded-3xl bg-white p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              Tidak Aktif
+            </p>
+            <p className="mt-1 text-2xl font-black text-slate-600">
+              {totalTidakAktif}
+            </p>
+          </div>
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-600 border border-slate-200">
+            <UserX className="h-5 w-5" />
+          </div>
+        </div>
+      </div>
 
-function Avatar({ teknisi }: { teknisi: Teknisi }) {
-  return (
-    <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-rose-100 bg-gradient-to-br from-rose-50 to-rose-100/50 text-sm font-black text-[#800020] shadow-sm">
-      {teknisi.foto ? (
-        <img
-          src={teknisi.foto}
-          alt={teknisi.nama}
-          className="h-full w-full object-cover"
-        />
+      {/* FILTER & PENCARIAN */}
+      <div className="rounded-3xl bg-white p-4 sm:p-5 border border-slate-200/80 shadow-xs flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
+        <div className="relative flex-1">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari nama teknisi, divisi, project, atau lokasi..."
+            className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 py-2.5 pl-10 pr-4 text-xs font-medium text-slate-800 placeholder:text-slate-400 outline-none focus:bg-white focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/10 transition"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            value={selectedDivisi}
+            onChange={(e) => setSelectedDivisi(e.target.value)}
+            className="rounded-2xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs font-bold text-slate-700 outline-none focus:bg-white focus:border-[#800020] cursor-pointer"
+          >
+            <option value="ALL">Semua Divisi</option>
+            {divisiOptions.map((div) => (
+              <option key={div} value={div}>
+                {div}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={selectedStatus}
+            onChange={(e) => setSelectedStatus(e.target.value)}
+            className="rounded-2xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs font-bold text-slate-700 outline-none focus:bg-white focus:border-[#800020] cursor-pointer"
+          >
+            <option value="ALL">Semua Status</option>
+            <option value="Aktif">Aktif</option>
+            <option value="Standby">Standby</option>
+            <option value="Tidak Aktif">Tidak Aktif</option>
+          </select>
+
+          <select
+            value={selectedProject}
+            onChange={(e) => setSelectedProject(e.target.value)}
+            className="rounded-2xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs font-bold text-slate-700 outline-none focus:bg-white focus:border-[#800020] cursor-pointer"
+          >
+            <option value="ALL">Semua Project</option>
+            {listProjectDb.map((proj) => (
+              <option key={proj.id} value={proj.id}>
+                {proj.nama}
+              </option>
+            ))}
+          </select>
+
+          {(searchQuery ||
+            selectedDivisi !== "ALL" ||
+            selectedStatus !== "ALL" ||
+            selectedProject !== "ALL") && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white hover:bg-slate-100 px-3.5 py-2.5 text-xs font-bold text-slate-600 transition cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Reset</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* DAFTAR TEKNISI */}
+      {filteredTeknisi.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center space-y-2">
+          <p className="text-sm font-extrabold text-slate-800">
+            Tidak ada data teknisi yang sesuai
+          </p>
+          <p className="text-xs text-slate-500">
+            Coba ubah kata kunci pencarian atau reset filter yang aktif.
+          </p>
+        </div>
       ) : (
-        teknisi.nama.charAt(0).toUpperCase()
+        <div className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-100 bg-slate-50/80 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  <th className="py-3.5 px-5">Teknisi</th>
+                  <th className="py-3.5 px-4">Divisi & Jabatan</th>
+                  <th className="py-3.5 px-4">Project Aktif</th>
+                  <th className="py-3.5 px-4">Kontak</th>
+                  <th className="py-3.5 px-4">Status</th>
+                  <th className="py-3.5 px-5 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {filteredTeknisi.map((t) => {
+                  const isAktif = t.status === "Aktif";
+                  const isStandby = t.status === "Standby";
+
+                  return (
+                    <tr
+                      key={t.id}
+                      className="hover:bg-rose-50/30 transition-colors"
+                    >
+                      <td className="py-4 px-5">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-xs font-extrabold text-[#800020] border border-rose-100">
+                            {t.nama.charAt(0).toUpperCase()}
+                          </div>
+                          <div>
+                            <p className="font-bold text-slate-900">{t.nama}</p>
+                            <p className="text-[11px] text-slate-400">
+                              @{t.username}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="py-4 px-4">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[10px] font-extrabold text-[#800020] uppercase">
+                          {t.divisi}
+                        </span>
+                        <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-slate-600">
+                          <Briefcase className="h-3 w-3 text-slate-400" />
+                          {t.jabatan}
+                        </p>
+                      </td>
+
+                      <td className="py-4 px-4">
+                        <p className="font-bold text-slate-800">
+                          {t.projectNama}
+                        </p>
+                        <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-slate-500">
+                          <MapPin className="h-3 w-3 text-slate-400" />
+                          {t.projectLokasi}
+                        </p>
+                      </td>
+
+                      <td className="py-4 px-4">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
+                          <Phone className="h-3.5 w-3.5 text-slate-400" />
+                          {t.noHp || "-"}
+                        </span>
+                      </td>
+
+                      <td className="py-4 px-4">
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase ${
+                            isAktif
+                              ? "bg-emerald-100 text-emerald-800"
+                              : isStandby
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-slate-200 text-slate-700"
+                          }`}
+                        >
+                          {t.status}
+                        </span>
+                      </td>
+
+                      <td className="py-4 px-5 text-right">
+                        <Link
+                          href={`/admin/teknisi/edit/${t.id}`}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 hover:text-[#800020] hover:border-rose-200 px-3 py-1.5 text-[11px] font-bold text-slate-700 transition"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          <span>Edit</span>
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
-    </div>
-  );
-}
-
-// ========================================================
-// KOMPONEN STATUS
-// ========================================================
-
-function StatusBadge({ status }: { status: string }) {
-  const style =
-    status === "Aktif"
-      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-      : status === "Tidak Aktif"
-        ? "border-gray-200 bg-gray-100 text-gray-600"
-        : "border-amber-200 bg-amber-50 text-amber-700";
-
-  const dot =
-    status === "Aktif"
-      ? "bg-emerald-500"
-      : status === "Tidak Aktif"
-        ? "bg-gray-400"
-        : "bg-amber-500";
-
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-[10px] font-bold ${style}`}
-    >
-      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
-      {status}
-    </span>
-  );
-}
-
-// ========================================================
-// KOMPONEN RINGKASAN PDF
-// ========================================================
-
-function PrintSummary({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="pdf-summary-item">
-      <p className="text-[9px] text-gray-500">{label}</p>
-      <p className="mt-1 text-base font-bold text-gray-900">{value}</p>
     </div>
   );
 }
