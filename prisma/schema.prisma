@@ -90,6 +90,7 @@ model Project {
   lokasiDetail    String?  // Alamat lengkap detail project
   status          String   @default("Aktif") // Aktif / Selesai
   progress        Float    @default(0.0)    // Persentase progress project secara keseluruhan
+  whatsappGroupUrl String?
 
   // Kolom File PDF Project (Drawing & MPLK)
   drawingPdfUrl   String?

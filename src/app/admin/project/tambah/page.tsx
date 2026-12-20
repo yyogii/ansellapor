@@ -30,6 +30,10 @@ async function createProjectAction(formData: FormData) {
   const qtyStr = formData.get("qty") as string;
   const quotationNumber = formData.get("quotationNumber") as string;
   const targetSelesaiStr = formData.get("targetSelesai") as string;
+  const whatsappGroupUrlRaw =
+    (formData.get("whatsappGroupUrl") as string | null)?.trim() || "";
+  const whatsappGroupUrl =
+    whatsappGroupUrlRaw.length > 0 ? whatsappGroupUrlRaw : null;
 
   if (
     !nama ||
@@ -41,6 +45,15 @@ async function createProjectAction(formData: FormData) {
   ) {
     throw new Error(
       "Field wajib (Nama, Lokasi, Quotation, Target, Tipe Project, Kuantitas) harus diisi!",
+    );
+  }
+
+  if (
+    whatsappGroupUrl &&
+    !/^https:\/\/(chat\.)?whatsapp\.com\/\S+/i.test(whatsappGroupUrl)
+  ) {
+    throw new Error(
+      "Link Grup WhatsApp harus diawali https://chat.whatsapp.com/ atau https://whatsapp.com/",
     );
   }
 
@@ -64,6 +77,7 @@ async function createProjectAction(formData: FormData) {
       quotationNumber,
       targetHari: targetHariGlobal,
       status: "Aktif",
+      whatsappGroupUrl,
     },
   });
 
@@ -389,6 +403,19 @@ export default async function TambahProjectPage() {
                 placeholder="Jelaskan detail project, kebutuhan khusus, atau catatan penting lainnya..."
                 className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-xs sm:text-sm focus:ring-2 focus:ring-[#800020] focus:border-transparent outline-none transition-all resize-none placeholder:text-gray-400 bg-gray-50/50 hover:bg-white font-medium text-gray-900"
               ></textarea>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-2">
+                Link Grup WhatsApp Project{" "}
+                <span className="text-gray-400 font-medium">(Opsional)</span>
+              </label>
+              <input
+                type="url"
+                name="whatsappGroupUrl"
+                placeholder="https://chat.whatsapp.com/..."
+                className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-xs sm:text-sm focus:ring-2 focus:ring-[#800020] focus:border-transparent outline-none transition-all placeholder:text-gray-400 bg-gray-50/50 hover:bg-white font-medium text-gray-900"
+              />
             </div>
           </div>
 
