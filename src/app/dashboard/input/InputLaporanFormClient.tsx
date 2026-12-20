@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { submitLaporanHarian } from "./actions";
+import { useMemo, useState } from "react";
+import { submitLaporanHarian, type SubmitLaporanWaData } from "./actions";
+import { buildWaLaporanText } from "@/lib/format-wa";
 import {
   Clock,
   Users,
@@ -11,6 +12,9 @@ import {
   ChevronDown,
   Lock,
   Sparkles,
+  Copy,
+  Check,
+  ExternalLink,
 } from "lucide-react";
 
 interface InputLaporanFormClientProps {
@@ -35,11 +39,48 @@ export default function InputLaporanFormClient({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [waData, setWaData] = useState<SubmitLaporanWaData | null>(null);
+  const [copiedWa, setCopiedWa] = useState(false);
+
+  const waTemplateText = useMemo(() => {
+    if (!waData) return "";
+    return buildWaLaporanText({
+      divisi: waData.waPayload.divisi ?? divisiName,
+      tanggalLaporan: waData.waPayload.tanggalLaporan,
+      jumlahTenagaBantu: waData.waPayload.jumlahTenagaBantu,
+      pekerjaan: waData.waPayload.pekerjaan,
+    });
+  }, [waData, divisiName]);
+
+  async function handleCopyAndOpenWa() {
+    if (!waTemplateText) return;
+
+    try {
+      await navigator.clipboard.writeText(waTemplateText);
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = waTemplateText;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+    }
+
+    setCopiedWa(true);
+    setTimeout(() => setCopiedWa(false), 2500);
+
+    if (waData?.whatsappGroupUrl) {
+      window.open(waData.whatsappGroupUrl, "_blank", "noopener,noreferrer");
+    }
+  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsSubmitting(true);
     setErrorMessage("");
+    setCopiedWa(false);
 
     const formData = new FormData(event.currentTarget);
     const result = await submitLaporanHarian(formData);
@@ -47,6 +88,18 @@ export default function InputLaporanFormClient({
     setIsSubmitting(false);
 
     if (result.success) {
+      setWaData({
+        whatsappGroupUrl: result.whatsappGroupUrl ?? null,
+        projectNama: result.projectNama ?? "Project",
+        waPayload: result.waPayload ?? {
+          divisi: divisiName,
+          tanggalLaporan:
+            (formData.get("tanggal") as string) || formattedDefaultDate,
+          jumlahTenagaBantu:
+            parseInt((formData.get("jumlahHelper") as string) || "0", 10) || 0,
+          pekerjaan: [],
+        },
+      });
       setShowSuccessModal(true);
     } else {
       setErrorMessage(result.error || "Terjadi kesalahan saat menyimpan.");
@@ -55,13 +108,13 @@ export default function InputLaporanFormClient({
 
   return (
     <>
-      {/* POP UP DENGAN MASKOT AYAM ADMIN */}
+      {/* POP UP DENGAN MASKOT AYAM ADMIN + INTEGRASI WHATSAPP */}
       {showSuccessModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm transition-opacity duration-300 animate-fadeIn">
-          <div className="bg-white rounded-[32px] p-8 max-w-md w-full mx-4 text-center shadow-2xl border border-gray-100 transform transition-all duration-300 scale-100 animate-scaleUp relative overflow-hidden">
+          <div className="bg-white rounded-[32px] p-6 sm:p-8 max-w-md w-full mx-4 text-center shadow-2xl border border-gray-100 transform transition-all duration-300 scale-100 animate-scaleUp relative overflow-hidden max-h-[90vh] overflow-y-auto">
             <div className="absolute -top-12 -right-12 w-32 h-32 bg-rose-100 rounded-full blur-2xl pointer-events-none" />
 
-            <div className="w-36 h-36 mx-auto mb-4 relative drop-shadow-xl animate-bounce">
+            <div className="w-28 h-28 mx-auto mb-3 relative drop-shadow-xl animate-bounce">
               <img
                 src="/ayam-admin.png"
                 alt="Maskot Ayam Admin"
@@ -73,19 +126,59 @@ export default function InputLaporanFormClient({
               Laporan Berhasil Dikirim!
             </h3>
 
-            <p className="text-xs sm:text-sm text-gray-600 mt-3 leading-relaxed font-semibold">
-              "Terima Kasih, Laporan pekerjaan anda telah kami terima, Stay Safe
-              and Stay Healty. Semangatt!!"
+            <p className="text-xs sm:text-sm text-gray-600 mt-2 leading-relaxed font-semibold">
+              &ldquo;Terima Kasih, Laporan pekerjaan anda telah kami terima,
+              Stay Safe and Stay Healty. Semangatt!!&rdquo;
             </p>
 
-            <div className="mt-7">
+            {/* PREVIEW TEMPLATE WA */}
+            {waTemplateText && (
+              <div className="mt-4 text-left space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                    Template Grup WA ({waData?.projectNama})
+                  </span>
+                  {!waData?.whatsappGroupUrl && (
+                    <span className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full font-semibold">
+                      Link grup belum diisi
+                    </span>
+                  )}
+                </div>
+                <pre className="whitespace-pre-wrap rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3 text-[11px] text-gray-800 font-sans leading-relaxed max-h-40 overflow-y-auto">
+                  {waTemplateText}
+                </pre>
+              </div>
+            )}
+
+            <div className="mt-5 space-y-2.5">
+              <button
+                type="button"
+                onClick={handleCopyAndOpenWa}
+                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3.5 rounded-2xl font-bold text-xs uppercase tracking-wider shadow-lg shadow-emerald-600/25 transition active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {copiedWa ? (
+                  <Check className="w-4 h-4" />
+                ) : waData?.whatsappGroupUrl ? (
+                  <ExternalLink className="w-4 h-4" />
+                ) : (
+                  <Copy className="w-4 h-4" />
+                )}
+                <span>
+                  {copiedWa
+                    ? "Template Tersalin!"
+                    : waData?.whatsappGroupUrl
+                      ? "Salin Template & Buka Grup WA"
+                      : "Salin Template WA"}
+                </span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => {
                   setShowSuccessModal(false);
                   window.location.href = "/dashboard/history";
                 }}
-                className="w-full bg-[#800020] hover:bg-[#6a001b] text-white py-3.5 rounded-2xl font-bold text-xs uppercase tracking-wider shadow-lg shadow-[#800020]/25 transition active:scale-95"
+                className="w-full bg-[#800020] hover:bg-[#6a001b] text-white py-3 rounded-2xl font-bold text-xs uppercase tracking-wider shadow-lg shadow-[#800020]/25 transition active:scale-95 cursor-pointer"
               >
                 Lihat History Laporan
               </button>
@@ -232,7 +325,6 @@ export default function InputLaporanFormClient({
                                 value={item.id}
                                 className="w-4 h-4 text-[#800020] rounded border-gray-300 focus:ring-[#800020] cursor-pointer"
                               />
-                              {/* CHECKBOX & TEKS DIBUAT BOLD/TEGAS */}
                               <span className="text-xs font-bold text-gray-900 flex-1 leading-relaxed">
                                 {item.namaTugas}
                               </span>

@@ -5,7 +5,24 @@ import { getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { notifyAllAdmins } from "@/lib/notification";
 
-export async function submitLaporanHarian(formData: FormData) {
+export interface SubmitLaporanWaData {
+  whatsappGroupUrl: string | null;
+  projectNama: string;
+  waPayload: {
+    divisi: string | null;
+    tanggalLaporan: string;
+    jumlahTenagaBantu: number;
+    pekerjaan: string[];
+  };
+}
+
+export type SubmitLaporanResult =
+  | ({ success: true } & SubmitLaporanWaData)
+  | { success: false; error: string };
+
+export async function submitLaporanHarian(
+  formData: FormData,
+): Promise<SubmitLaporanResult> {
   try {
     const session = await getSession();
     if (!session) {
@@ -148,24 +165,43 @@ export async function submitLaporanHarian(formData: FormData) {
       }
     });
 
-    // --- LOGIKA NOTIFIKASI ADMIN ---
-    try {
-      const currentUser = await db.user.findUnique({
+    // --- AMBIL INFO PROJECT & USER UNTUK TEMPLATE WA ---
+    const [projectInfo, currentUser] = await Promise.all([
+      db.project.findUnique({
+        where: { id: projectId },
+        select: { nama: true, whatsappGroupUrl: true },
+      }),
+      db.user.findUnique({
         where: { id: userId },
         select: { nama: true, divisi: true },
-      });
+      }),
+    ]);
 
-      const submittedDetails = await db.detailLaporanPekerjaan.findMany({
-        where: {
-          laporanHarian: {
-            projectId,
-            teknisiId: userId,
-            tanggalLaporan: new Date(tanggal),
-          },
+    const submittedDetails = await db.detailLaporanPekerjaan.findMany({
+      where: {
+        laporanHarian: {
+          projectId,
+          teknisiId: userId,
+          tanggalLaporan: new Date(tanggal),
         },
-        include: { masterPekerjaan: true },
-      });
+      },
+      include: { masterPekerjaan: true },
+    });
 
+    const pekerjaanList = submittedDetails
+      .map((d) => {
+        const namaTugas = d.masterPekerjaan?.namaTugas?.trim();
+        if (!namaTugas) return null;
+        return d.isCompleted ? `${namaTugas} (Selesai)` : namaTugas;
+      })
+      .filter((item): item is string => Boolean(item));
+
+    if (pekerjaanList.length === 0 && catatanHarian?.trim()) {
+      pekerjaanList.push(catatanHarian.trim());
+    }
+
+    // --- LOGIKA NOTIFIKASI ADMIN ---
+    try {
       const completedInThisReport = submittedDetails.filter(
         (d) => d.isCompleted,
       );
@@ -221,9 +257,6 @@ export async function submitLaporanHarian(formData: FormData) {
         allProjectTasks.every((t) => completedProjectTaskIds.has(t.id));
 
       if (isWholeProjectComplete) {
-        const projectInfo = await db.project.findUnique({
-          where: { id: projectId },
-        });
         const projectName = projectInfo?.nama || "Project";
 
         await notifyAllAdmins({
@@ -240,12 +273,26 @@ export async function submitLaporanHarian(formData: FormData) {
     revalidatePath("/dashboard/history");
     revalidatePath("/dashboard/input");
 
-    return { success: true };
+    const waData: SubmitLaporanWaData = {
+      whatsappGroupUrl: projectInfo?.whatsappGroupUrl ?? null,
+      projectNama: projectInfo?.nama || "Project",
+      waPayload: {
+        divisi: currentUser?.divisi ? String(currentUser.divisi) : null,
+        tanggalLaporan: tanggal,
+        jumlahTenagaBantu: isNaN(jumlahTenagaBantu) ? 0 : jumlahTenagaBantu,
+        pekerjaan: pekerjaanList,
+      },
+    };
+
+    return {
+      success: true,
+      ...waData,
+    };
   } catch (error: any) {
     console.error("Gagal menyimpan laporan harian:", error);
     return {
       success: false,
-      error: error.message || "Terjadi kesalahan saat menyimpan laporan.",
+      error: error?.message || "Terjadi kesalahan saat menyimpan laporan.",
     };
   }
 }

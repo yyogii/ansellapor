@@ -17,21 +17,47 @@ import {
   Wind,
   Shield,
   Sliders,
+  MessageSquare,
 } from "lucide-react";
+
+function isValidWhatsAppUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === "chat.whatsapp.com" ||
+      host === "whatsapp.com" ||
+      host === "www.whatsapp.com" ||
+      host === "wa.me"
+    );
+  } catch {
+    return false;
+  }
+}
 
 async function createProjectAction(formData: FormData) {
   "use server";
 
-  const nama = formData.get("nama") as string;
-  const lokasi = formData.get("lokasi") as string;
-  const lokasiDetail = formData.get("lokasiDetail") as string;
-  const tipe = formData.get("tipe") as string;
-  const keterangan = formData.get("keterangan") as string;
-  const qtyStr = formData.get("qty") as string;
-  const quotationNumber = formData.get("quotationNumber") as string;
-  const targetSelesaiStr = formData.get("targetSelesai") as string;
-  const whatsappGroupUrlRaw =
-    (formData.get("whatsappGroupUrl") as string | null)?.trim() || "";
+  const nama = ((formData.get("nama") as string | null) ?? "").trim();
+  const lokasi = ((formData.get("lokasi") as string | null) ?? "").trim();
+  const lokasiDetail = (
+    (formData.get("lokasiDetail") as string | null) ?? ""
+  ).trim();
+  const tipe = ((formData.get("tipe") as string | null) ?? "").trim();
+  const keterangan = (
+    (formData.get("keterangan") as string | null) ?? ""
+  ).trim();
+  const qtyStr = ((formData.get("qty") as string | null) ?? "").trim();
+  const quotationNumber = (
+    (formData.get("quotationNumber") as string | null) ?? ""
+  ).trim();
+  const targetSelesaiStr = (
+    (formData.get("targetSelesai") as string | null) ?? ""
+  ).trim();
+  const whatsappGroupUrlRaw = (
+    (formData.get("whatsappGroupUrl") as string | null) ?? ""
+  ).trim();
   const whatsappGroupUrl =
     whatsappGroupUrlRaw.length > 0 ? whatsappGroupUrlRaw : null;
 
@@ -43,17 +69,20 @@ async function createProjectAction(formData: FormData) {
     !tipe ||
     !qtyStr
   ) {
-    throw new Error(
-      "Field wajib (Nama, Lokasi, Quotation, Target, Tipe Project, Kuantitas) harus diisi!",
+    redirect(
+      "/admin/project/tambah?error=" +
+        encodeURIComponent(
+          "Field wajib (Nama, Lokasi, Quotation, Target, Tipe Project, Kuantitas) harus diisi!",
+        ),
     );
   }
 
-  if (
-    whatsappGroupUrl &&
-    !/^https:\/\/(chat\.)?whatsapp\.com\/\S+/i.test(whatsappGroupUrl)
-  ) {
-    throw new Error(
-      "Link Grup WhatsApp harus diawali https://chat.whatsapp.com/ atau https://whatsapp.com/",
+  if (whatsappGroupUrl && !isValidWhatsAppUrl(whatsappGroupUrl)) {
+    redirect(
+      "/admin/project/tambah?error=" +
+        encodeURIComponent(
+          "Link Grup WhatsApp harus berupa URL https://chat.whatsapp.com/, https://whatsapp.com/, atau https://wa.me/",
+        ),
     );
   }
 
@@ -180,7 +209,14 @@ async function createProjectAction(formData: FormData) {
   );
 }
 
-export default async function TambahProjectPage() {
+export default async function TambahProjectPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ error?: string }>;
+}) {
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const errorMessage = resolvedSearchParams?.error;
+
   const teknisiList = await db.user.findMany({
     where: { role: "TEKNISI" },
     select: { id: true, nama: true, divisi: true },
@@ -252,6 +288,13 @@ export default async function TambahProjectPage() {
         </div>
         <div className="absolute -right-12 -bottom-12 h-48 w-48 rounded-full bg-rose-500/10 blur-3xl pointer-events-none"></div>
       </div>
+
+      {/* ================= ALERT ERROR VALIDASI ================= */}
+      {errorMessage && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-xs sm:text-sm font-semibold text-[#800020] shadow-xs">
+          {errorMessage}
+        </div>
+      )}
 
       {/* ================= LAYOUT UTAMA & FORM PEMBUNGKUS ================= */}
       <form
@@ -410,12 +453,15 @@ export default async function TambahProjectPage() {
                 Link Grup WhatsApp Project{" "}
                 <span className="text-gray-400 font-medium">(Opsional)</span>
               </label>
-              <input
-                type="url"
-                name="whatsappGroupUrl"
-                placeholder="https://chat.whatsapp.com/..."
-                className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-xs sm:text-sm focus:ring-2 focus:ring-[#800020] focus:border-transparent outline-none transition-all placeholder:text-gray-400 bg-gray-50/50 hover:bg-white font-medium text-gray-900"
-              />
+              <div className="relative">
+                <input
+                  type="url"
+                  name="whatsappGroupUrl"
+                  placeholder="https://chat.whatsapp.com/..."
+                  className="w-full rounded-2xl border border-gray-200 pl-4 pr-10 py-3 text-xs sm:text-sm focus:ring-2 focus:ring-[#800020] focus:border-transparent outline-none transition-all placeholder:text-gray-400 bg-gray-50/50 hover:bg-white font-medium text-gray-900"
+                />
+                <MessageSquare className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
+              </div>
             </div>
           </div>
 
@@ -702,7 +748,8 @@ export default async function TambahProjectPage() {
               </div>
               <p className="text-xs text-gray-400 font-medium leading-relaxed">
                 Data project dan target pengerjaan spesifik akan otomatis
-                terhubung ke akun masing-masing teknisi.
+                terhubung ke akun masing-masing teknisi. Link grup WA (jika
+                diisi) akan dipakai tombol kirim laporan harian.
               </p>
             </div>
           </div>

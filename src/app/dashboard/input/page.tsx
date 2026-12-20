@@ -1,6 +1,11 @@
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { FileSpreadsheet, Calendar, ChevronDown } from "lucide-react";
+import {
+  FileSpreadsheet,
+  Calendar,
+  ChevronDown,
+  MessageSquare,
+} from "lucide-react";
 import { redirect } from "next/navigation";
 import InputLaporanFormClient from "./InputLaporanFormClient";
 
@@ -35,6 +40,9 @@ export default async function InputLaporanPage({
   }
 
   const selectedProjectId = searchParams.projectId || myProjects[0]?.id;
+  const selectedProject = myProjects.find(
+    (p: any) => p.id === selectedProjectId,
+  );
 
   try {
     if (selectedProjectId) {
@@ -193,9 +201,27 @@ export default async function InputLaporanPage({
 
       {/* Bagian Ganti Project */}
       <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4 transition-all hover:shadow-md">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-2">
-          <Calendar className="w-4 h-4 text-[#800020]" /> Pilih Project
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-2">
+            <Calendar className="w-4 h-4 text-[#800020]" /> Pilih Project
+          </h2>
+
+          {selectedProject && (
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border ${
+                selectedProject.whatsappGroupUrl
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : "bg-amber-50 text-amber-700 border-amber-200"
+              }`}
+            >
+              <MessageSquare className="w-3 h-3" />
+              {selectedProject.whatsappGroupUrl
+                ? "Grup WA Terhubung"
+                : "Grup WA Belum Diisi"}
+            </span>
+          )}
+        </div>
+
         <form
           action={handleProjectChange}
           className="flex flex-col sm:flex-row gap-3 items-end"

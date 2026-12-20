@@ -38,6 +38,8 @@ function formatDivisiLabel(divisi?: Divisi | string | null): string {
 
 function formatTanggalIndo(value: Date | string): string {
   const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return String(value ?? "-");
+
   return new Intl.DateTimeFormat("id-ID", {
     timeZone: "Asia/Jakarta",
     day: "numeric",
@@ -61,6 +63,6 @@ export function buildWaLaporanText(input: BuildWaLaporanInput): string {
     `Update Pekerjaan ${divisiLabel}`,
     tanggal,
     `Tenaga bantu : ${input.jumlahTenagaBantu}`,
-    ...bullets,
+    ...(bullets.length > 0 ? bullets : ["• (Lihat catatan harian)"]),
   ].join("\n");
 }
