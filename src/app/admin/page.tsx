@@ -60,7 +60,13 @@ const OTHER_COLOR = "#CBD5E1";
 
 const PROJECT_PAGE_SIZE = 8;
 
-const TECHNICIAN_VISIBLE = 10;
+const TECHNICIAN_PAGE_SIZE = 5;
+
+const TECHNICIAN_SECTIONS = [
+  { key: "ELECTRICAL", label: "Electrical", param: "pe" },
+  { key: "CAGES", label: "Cages", param: "pc" },
+  { key: "VENTILASI", label: "Ventilasi", param: "pv" },
+] as const;
 
 const PROJECT_STATUS_FILTERS = ["all", "berjalan", "selesai", "belum"] as const;
 
@@ -79,6 +85,7 @@ type TechnicianProductivity = {
   id: string;
   name: string;
   division: string;
+  divisionKey: string;
   completed: number;
   total: number;
   percentage: number;
@@ -712,13 +719,16 @@ function TechnicianRow({ item }: { item: TechnicianProductivity }) {
     item.activeProjects.length > 1 ? ` +${item.activeProjects.length - 1}` : "";
 
   return (
-    <div className="flex items-center gap-3 rounded-xl px-2 py-2.5 transition hover:bg-rose-50/40">
+    <div className="flex items-center gap-2.5 rounded-xl px-2 py-2.5 transition hover:bg-rose-50/40">
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-rose-50 text-xs font-black text-[#8B0025] ring-1 ring-rose-100">
         {(item.name || "?").slice(0, 1).toUpperCase()}
       </div>
 
-      <div className="w-36 shrink-0 sm:w-44">
-        <p className="truncate text-[12px] font-black text-slate-800">
+      <div className="w-28 shrink-0 sm:w-32">
+        <p
+          className="truncate text-[12px] font-black text-slate-800"
+          title={item.name}
+        >
           {item.name}
         </p>
 
@@ -726,21 +736,95 @@ function TechnicianRow({ item }: { item: TechnicianProductivity }) {
           className="truncate text-[10px] font-semibold text-slate-400"
           title={item.activeProjects.join(", ")}
         >
-          {item.division} · {firstProject}
+          {firstProject}
           {extraProject}
         </p>
       </div>
 
-      <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-rose-100">
+      <div className="h-2.5 min-w-[60px] flex-1 overflow-hidden rounded-full bg-rose-100">
         <div
           className="h-full rounded-full bg-[#8B0025] transition-all duration-700"
           style={{ width: `${item.percentage}%` }}
         />
       </div>
 
+      <span className="w-9 shrink-0 text-right text-[10px] font-black text-[#8B0025]">
+        {item.percentage}%
+      </span>
+
       <div className="w-14 shrink-0 text-right text-xs font-black text-slate-900">
         {item.completed}
         <span className="font-semibold text-slate-400"> / {item.total}</span>
+      </div>
+    </div>
+  );
+}
+
+/* =========================================================
+   PAGER PER SECTION
+========================================================= */
+
+function SectionPager({
+  page,
+  totalPages,
+  start,
+  count,
+  total,
+  prevHref,
+  nextHref,
+}: {
+  page: number;
+  totalPages: number;
+  start: number;
+  count: number;
+  total: number;
+  prevHref: string;
+  nextHref: string;
+}) {
+  const buttonClass =
+    "flex h-7 w-7 items-center justify-center rounded-lg bg-white text-slate-500 ring-1 ring-slate-200 transition hover:text-[#8B0025]";
+
+  const disabledClass =
+    "flex h-7 w-7 items-center justify-center rounded-lg bg-slate-50 text-slate-300 ring-1 ring-slate-100";
+
+  return (
+    <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[10px] font-semibold text-slate-500">
+      <span>
+        {start + 1}–{start + count} dari {total}
+      </span>
+
+      <div className="flex items-center gap-1.5">
+        {page > 1 ? (
+          <Link
+            href={prevHref}
+            aria-label="Halaman sebelumnya"
+            className={buttonClass}
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </Link>
+        ) : (
+          <span className={disabledClass}>
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </span>
+        )}
+
+        <span className="min-w-[2.5rem] text-center font-black text-[#8B0025]">
+          {page} / {totalPages}
+        </span>
+
+        {page < totalPages ? (
+          <Link
+            href={nextHref}
+            aria-label="Halaman berikutnya"
+            className={buttonClass}
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </Link>
+        ) : (
+          <span className={disabledClass}>
+            <ChevronRight className="h-3.5 w-3.5" />
+          </span>
+        )}
       </div>
     </div>
   );
@@ -759,6 +843,9 @@ export default async function AdminDashboardPage({
     q?: string;
     page?: string;
     project?: string;
+    pe?: string;
+    pc?: string;
+    pv?: string;
   }>;
 }) {
   const params = (await searchParams) ?? {};
@@ -778,6 +865,16 @@ export default async function AdminDashboardPage({
   const requestedPage = Math.max(1, parseInt(params.page ?? "1", 10) || 1);
 
   const selectedProjectId = params.project ?? "";
+
+  const parsePage = (value?: string) =>
+    Math.max(1, parseInt(value ?? "1", 10) || 1);
+
+  /* Halaman produktivitas teknisi per section divisi */
+  const requestedTechnicianPages: Record<"pe" | "pc" | "pv", number> = {
+    pe: parsePage(params.pe),
+    pc: parsePage(params.pc),
+    pv: parsePage(params.pv),
+  };
 
   /* =====================================================
      DATABASE
@@ -963,8 +1060,12 @@ export default async function AdminDashboardPage({
   /* Link yang mempertahankan filter, pencarian, halaman, project & periode */
   const buildHref = (
     overrides: Partial<
-      Record<"range" | "status" | "q" | "page" | "project", string>
+      Record<
+        "range" | "status" | "q" | "page" | "project" | "pe" | "pc" | "pv",
+        string
+      >
     > = {},
+    hash: string = "progress-project",
   ) => {
     const merged = {
       range: String(range),
@@ -972,6 +1073,9 @@ export default async function AdminDashboardPage({
       q: searchQuery,
       page: String(projectPage),
       project: selectedProjectId,
+      pe: String(requestedTechnicianPages.pe),
+      pc: String(requestedTechnicianPages.pc),
+      pv: String(requestedTechnicianPages.pv),
       ...overrides,
     };
 
@@ -989,9 +1093,15 @@ export default async function AdminDashboardPage({
 
     if (merged.project) search.set("project", merged.project);
 
+    if (merged.pe && merged.pe !== "1") search.set("pe", merged.pe);
+
+    if (merged.pc && merged.pc !== "1") search.set("pc", merged.pc);
+
+    if (merged.pv && merged.pv !== "1") search.set("pv", merged.pv);
+
     const qs = search.toString();
 
-    return `?${qs}#progress-project`;
+    return `?${qs}#${hash}`;
   };
 
   /* Tren harian hanya dihitung untuk project yang dipilih */
@@ -1296,6 +1406,8 @@ export default async function AdminDashboardPage({
 
         division: divisionLabels[divisionKey] ?? (teknisi.divisi || "-"),
 
+        divisionKey,
+
         completed,
 
         total,
@@ -1313,9 +1425,30 @@ export default async function AdminDashboardPage({
         a.name.localeCompare(b.name),
     );
 
-  const productivityVisible = productivity.slice(0, TECHNICIAN_VISIBLE);
+  /* Tiga section divisi, masing-masing 5 baris per halaman */
+  const productivitySections = TECHNICIAN_SECTIONS.map((section) => {
+    const list = productivity.filter(
+      (item) => item.divisionKey === section.key,
+    );
 
-  const productivityExtra = productivity.slice(TECHNICIAN_VISIBLE);
+    const totalPages = Math.max(
+      1,
+      Math.ceil(list.length / TECHNICIAN_PAGE_SIZE),
+    );
+
+    const page = Math.min(requestedTechnicianPages[section.param], totalPages);
+
+    const start = (page - 1) * TECHNICIAN_PAGE_SIZE;
+
+    return {
+      ...section,
+      total: list.length,
+      page,
+      totalPages,
+      start,
+      rows: list.slice(start, start + TECHNICIAN_PAGE_SIZE),
+    };
+  });
 
   /* =====================================================
      KENDALA
@@ -2018,8 +2151,9 @@ export default async function AdminDashboardPage({
       ================================================= */}
 
       <SectionCard
+        id="produktivitas-teknisi"
         title="Produktivitas Teknisi"
-        description="Pekerjaan selesai dibanding total pekerjaan teknisi di project aktif."
+        description="Pekerjaan selesai dibanding total pekerjaan teknisi di project aktif, per divisi."
         icon={<Activity className="h-5 w-5" />}
       >
         {productivity.length > 0 ? (
@@ -2036,26 +2170,54 @@ export default async function AdminDashboardPage({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 gap-x-10 gap-y-0.5 xl:grid-cols-2">
-              {productivityVisible.map((item) => (
-                <TechnicianRow key={item.id} item={item} />
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+              {productivitySections.map((section) => (
+                <div
+                  key={section.key}
+                  className="flex flex-col rounded-2xl border border-slate-100 bg-slate-50/40 p-4"
+                >
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <p className="text-xs font-black text-slate-800">
+                      {section.label}
+                    </p>
+
+                    <span className="rounded-lg bg-rose-50 px-2 py-1 text-[9px] font-black text-[#8B0025]">
+                      {section.total} teknisi
+                    </span>
+                  </div>
+
+                  <div className="min-h-[290px] flex-1 space-y-0.5">
+                    {section.rows.length > 0 ? (
+                      section.rows.map((item) => (
+                        <TechnicianRow key={item.id} item={item} />
+                      ))
+                    ) : (
+                      <Empty
+                        text={`Belum ada teknisi ${section.label} di project aktif.`}
+                      />
+                    )}
+                  </div>
+
+                  {section.totalPages > 1 && (
+                    <SectionPager
+                      page={section.page}
+                      totalPages={section.totalPages}
+                      start={section.start}
+                      count={section.rows.length}
+                      total={section.total}
+                      prevHref={buildHref(
+                        { [section.param]: String(section.page - 1) },
+                        "produktivitas-teknisi",
+                      )}
+                      nextHref={buildHref(
+                        { [section.param]: String(section.page + 1) },
+                        "produktivitas-teknisi",
+                      )}
+                    />
+                  )}
+                </div>
               ))}
             </div>
-
-            {productivityExtra.length > 0 && (
-              <details className="group">
-                <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2 text-[10px] font-black text-slate-600 transition hover:bg-rose-50 hover:text-[#8B0025] [&::-webkit-details-marker]:hidden">
-                  Tampilkan {productivityExtra.length} teknisi lainnya
-                  <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
-                </summary>
-
-                <div className="mt-3 grid grid-cols-1 gap-x-10 gap-y-0.5 xl:grid-cols-2">
-                  {productivityExtra.map((item) => (
-                    <TechnicianRow key={item.id} item={item} />
-                  ))}
-                </div>
-              </details>
-            )}
 
             {totalTeknisiStandby > 0 && (
               <p className="border-t border-slate-100 pt-3 text-[10px] font-semibold text-slate-400">
