@@ -22,22 +22,21 @@ export default function LoginPage() {
   const [showInfoSlide, setShowInfoSlide] = useState(false);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-[#1a0007] to-[#38000e] flex flex-col items-center justify-center p-4 sm:p-6 font-sans relative overflow-hidden">
-      {/* Background Glow Accents Modern */}
-      <div className="absolute -top-48 -left-48 h-[30rem] w-[30rem] rounded-full bg-rose-600/10 blur-[120px] pointer-events-none"></div>
-      <div className="absolute -bottom-48 -right-48 h-[30rem] w-[30rem] rounded-full bg-rose-950/30 blur-[120px] pointer-events-none"></div>
+    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_top,#52081a_0%,#24040c_55%,#120105_100%)] p-4 font-sans sm:p-6">
+      {/* Subtle maroon radial glow */}
+      <div className="pointer-events-none absolute -top-40 left-1/2 h-80 w-[34rem] -translate-x-1/2 rounded-full bg-rose-500/15 blur-[130px]" />
 
-      <div className="w-full max-w-md z-10 space-y-4">
+      <div className="z-10 w-full max-w-[440px] space-y-4">
         {/* ================= TOMBOL BUKA-TUTUP SLIDE INFORMASI ================= */}
-        <div className="bg-white/[0.07] backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden shadow-2xl transition-all duration-300">
+        <div className="overflow-hidden rounded-2xl border border-slate-300/20 bg-gradient-to-r from-[#2c0812]/95 via-[#3b0b18]/95 to-[#22050d]/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_16px_35px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-all duration-300">
           <button
             type="button"
             onClick={() => setShowInfoSlide(!showInfoSlide)}
-            className="w-full px-5 py-3.5 flex items-center justify-between text-rose-100/90 hover:text-white transition-colors cursor-pointer group"
+            className="group flex w-full cursor-pointer items-center justify-between px-5 py-3.5 text-slate-100 transition-colors hover:text-white"
           >
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-rose-500/10 flex items-center justify-center border border-rose-500/20 group-hover:bg-rose-500/20 transition-colors">
-                <Info className="h-3.5 w-3.5 text-rose-300" />
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-rose-300/25 bg-[#5a0d22]/80 transition-colors group-hover:bg-[#73112c]">
+                <Info className="h-3.5 w-3.5 text-rose-200" />
               </div>
               <span className="text-xs font-semibold tracking-wide">
                 {showInfoSlide
@@ -46,7 +45,7 @@ export default function LoginPage() {
               </span>
             </div>
             <ChevronDown
-              className={`h-4 w-4 text-rose-300 transition-transform duration-300 ${
+              className={`h-4 w-4 text-slate-300 transition-transform duration-300 ${
                 showInfoSlide ? "rotate-180" : ""
               }`}
             />
@@ -54,44 +53,43 @@ export default function LoginPage() {
 
           {/* Konten Slide Collapsible */}
           <div
-            className={`transition-all duration-300 ease-in-out overflow-hidden ${
+            className={`overflow-hidden transition-all duration-300 ease-in-out ${
               showInfoSlide
-                ? "max-h-[450px] opacity-100 p-5 pt-0"
-                : "max-h-0 opacity-0 px-5 py-0"
+                ? "max-h-[450px] p-5 pt-0 opacity-100"
+                : "max-h-0 px-5 py-0 opacity-0"
             }`}
           >
-            <div className="space-y-3.5 border-t border-white/10 pt-4 text-white">
-              <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-[10px] font-medium text-rose-200 border border-white/10">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            <div className="space-y-3.5 border-t border-slate-300/15 pt-4 text-white">
+              <div className="inline-flex items-center gap-2 rounded-full border border-slate-300/20 bg-white/[0.06] px-3 py-1 text-[10px] font-medium text-rose-100">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
                 Sistem Pelaporan Terpadu
               </div>
 
-              <h2 className="text-base font-bold tracking-tight text-white leading-snug">
-                Laporan Kerja Lebih Cepat & Terstruktur
+              <h2 className="text-base font-bold leading-snug tracking-tight text-white">
+                Laporan Kerja Lebih Cepat &amp; Terstruktur
               </h2>
 
-              <p className="text-rose-100/70 text-xs leading-relaxed font-normal">
+              <p className="text-xs font-normal leading-relaxed text-slate-300">
                 ANSELLAPOR membantu tim teknis dalam melaporkan pekerjaan,
                 memantau progres project, dan mengelola data secara terpusat.
               </p>
 
-              {/* Feature Badges Modern */}
               <div className="grid grid-cols-3 gap-2 pt-1">
-                <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10 space-y-1 text-center">
-                  <ShieldCheck className="h-3.5 w-3.5 text-rose-300 mx-auto" />
-                  <div className="text-[10px] font-medium text-rose-100/90">
+                <div className="space-y-1 rounded-xl border border-slate-300/15 bg-black/25 p-2.5 text-center">
+                  <ShieldCheck className="mx-auto h-3.5 w-3.5 text-rose-300" />
+                  <div className="text-[10px] font-medium text-slate-200">
                     Monitoring
                   </div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10 space-y-1 text-center">
-                  <FileText className="h-3.5 w-3.5 text-rose-300 mx-auto" />
-                  <div className="text-[10px] font-medium text-rose-100/90">
+                <div className="space-y-1 rounded-xl border border-slate-300/15 bg-black/25 p-2.5 text-center">
+                  <FileText className="mx-auto h-3.5 w-3.5 text-rose-300" />
+                  <div className="text-[10px] font-medium text-slate-200">
                     Terstruktur
                   </div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10 space-y-1 text-center">
-                  <Users className="h-3.5 w-3.5 text-rose-300 mx-auto" />
-                  <div className="text-[10px] font-medium text-rose-100/90">
+                <div className="space-y-1 rounded-xl border border-slate-300/15 bg-black/25 p-2.5 text-center">
+                  <Users className="mx-auto h-3.5 w-3.5 text-rose-300" />
+                  <div className="text-[10px] font-medium text-slate-200">
                     Kolaborasi
                   </div>
                 </div>
@@ -100,129 +98,133 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* ================= KARTU UTAMA FORM LOGIN ================= */}
-        <div className="bg-white/95 backdrop-blur-2xl p-8 sm:p-9 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.3)] border border-white/20 space-y-6">
-          {/* Logo Kombinasi (Ikon 'A' & Teks Tipografi Sesuai Lampiran) */}
-          <div className="flex flex-col items-center text-center space-y-3 pb-5 border-b border-gray-100">
-            {/* Ikon Logo A */}
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-rose-50 to-rose-100/50 border border-rose-100 p-2.5 flex items-center justify-center shadow-sm">
-              <svg
-                viewBox="0 0 500 500"
-                className="w-full h-full drop-shadow-sm"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                <path
-                  d="M250 40C250 40 140 230 80 340C40 415 100 460 160 460H210C240 460 260 440 270 410C280 380 310 320 310 320L380 460H440C490 460 520 415 480 340C420 230 310 40 310 40H250Z"
-                  fill="#800020"
-                />
-              </svg>
+        {/* ================= KARTU UTAMA GUNMETAL BRUSHED SILVER ================= */}
+        <div className="relative overflow-hidden rounded-[28px] border border-slate-200/45 bg-[linear-gradient(145deg,#5a5f68_0%,#2f333b_22%,#1a1d22_52%,#3a3f48_82%,#15171b_100%)] p-7 shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.45),inset_0_-2px_8px_rgba(0,0,0,0.65),0_28px_75px_rgba(0,0,0,0.75)] sm:p-9">
+          {/* Brushed diagonal metallic sheen */}
+          <div className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(115deg,rgba(255,255,255,0.04)_0px,rgba(255,255,255,0.04)_1px,transparent_1px,transparent_5px),linear-gradient(125deg,rgba(255,255,255,0.22)_0%,transparent_36%,rgba(255,255,255,0.08)_62%,transparent_100%)]" />
+
+          <div className="relative space-y-6">
+            {/* Logo Kombinasi */}
+            <div className="flex flex-col items-center space-y-3 border-b border-slate-200/15 pb-5 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200/60 bg-gradient-to-br from-[#8c102e] via-[#560518] to-[#260109] p-2.5 shadow-[inset_0_1px_1px_rgba(255,255,255,0.5),0_0_20px_rgba(140,16,46,0.45)]">
+                <svg
+                  viewBox="0 0 500 500"
+                  className="h-full w-full drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="M250 40C250 40 140 230 80 340C40 415 100 460 160 460H210C240 460 260 440 270 410C280 380 310 320 310 320L380 460H440C490 460 520 415 480 340C420 230 310 40 310 40H250Z"
+                    fill="#f1f5f9"
+                  />
+                </svg>
+              </div>
+
+              <div className="space-y-0.5">
+                <h1 className="bg-gradient-to-b from-white via-slate-200 to-slate-400 bg-clip-text text-xl font-black tracking-[0.18em] text-transparent drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
+                  ANSELLAPOR
+                </h1>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-300/80">
+                  Work Report System
+                </p>
+              </div>
             </div>
 
-            {/* Teks Logo Tipografi */}
-            <div className="space-y-0.5">
-              <h1 className="text-xl font-black tracking-wider text-gray-900">
-                ANSELLAPOR
-              </h1>
-              <p className="text-[10px] text-gray-400 font-semibold tracking-widest uppercase">
-                Work Report System
+            <div className="space-y-1">
+              <h2 className="text-lg font-bold tracking-tight text-slate-100">
+                Masuk ke Akun Anda
+              </h2>
+              <p className="text-xs font-normal leading-relaxed text-slate-300/80">
+                Gunakan kredensial Anda untuk melanjutkan ke sistem.
               </p>
             </div>
-          </div>
 
-          <div className="space-y-1">
-            <h2 className="text-lg font-bold tracking-tight text-gray-900">
-              Masuk ke Akun Anda
-            </h2>
-            <p className="text-xs text-gray-500 font-normal leading-relaxed">
-              Gunakan kredensial Anda untuk melanjutkan ke sistem.
-            </p>
-          </div>
-
-          {/* Error Message Modern */}
-          {state?.error && (
-            <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-rose-50 border border-rose-200/60 text-xs text-rose-900 font-medium animate-shake">
-              <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
-              <span>{state.error}</span>
-            </div>
-          )}
-
-          {/* Form Login */}
-          <form action={formAction} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="block text-[11px] font-bold text-gray-700 tracking-wide uppercase">
-                Username
-              </label>
-              <div className="relative group">
-                <input
-                  type="text"
-                  name="username"
-                  required
-                  placeholder="Masukkan username"
-                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 pl-11 pr-4 py-3 text-xs text-gray-900 focus:bg-white focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] outline-none transition-all placeholder:text-gray-400 font-medium"
-                />
-                <User className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 group-focus-within:text-[#800020] transition-colors pointer-events-none" />
+            {/* Error Message */}
+            {state?.error && (
+              <div className="flex items-center gap-3 rounded-2xl border border-rose-400/40 bg-rose-950/70 p-3.5 text-xs font-medium text-rose-100">
+                <AlertCircle className="h-4 w-4 shrink-0 text-rose-300" />
+                <span>{state.error}</span>
               </div>
-            </div>
+            )}
 
-            <div className="space-y-1.5">
-              <label className="block text-[11px] font-bold text-gray-700 tracking-wide uppercase">
-                Password
-              </label>
-              <div className="relative group">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  name="password"
-                  required
-                  placeholder="Masukkan password"
-                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 pl-11 pr-11 py-3 text-xs text-gray-900 focus:bg-white focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] outline-none transition-all placeholder:text-gray-400 font-medium"
-                />
-                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 group-focus-within:text-[#800020] transition-colors pointer-events-none" />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none cursor-pointer"
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
-                  )}
-                </button>
+            {/* Form Login */}
+            <form action={formAction} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-slate-200">
+                  Username
+                </label>
+                <div className="group relative">
+                  <input
+                    type="text"
+                    name="username"
+                    required
+                    placeholder="Masukkan username"
+                    className="w-full rounded-2xl border border-slate-300/30 bg-gradient-to-b from-[#17191e] to-[#23272e] py-3.5 pl-11 pr-4 text-xs font-medium text-slate-100 shadow-[inset_0_2px_6px_rgba(0,0,0,0.6),0_1px_0_rgba(255,255,255,0.12)] outline-none transition-all placeholder:text-slate-400/80 focus:border-rose-300/70 focus:ring-2 focus:ring-rose-400/25"
+                  />
+                  <User className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-rose-200" />
+                </div>
               </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-slate-200">
+                  Password
+                </label>
+                <div className="group relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    name="password"
+                    required
+                    placeholder="Masukkan password"
+                    className="w-full rounded-2xl border border-slate-300/30 bg-gradient-to-b from-[#17191e] to-[#23272e] py-3.5 pl-11 pr-11 text-xs font-medium text-slate-100 shadow-[inset_0_2px_6px_rgba(0,0,0,0.6),0_1px_0_rgba(255,255,255,0.12)] outline-none transition-all placeholder:text-slate-400/80 focus:border-rose-300/70 focus:ring-2 focus:ring-rose-400/25"
+                  />
+                  <Lock className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-rose-200" />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label="Toggle password visibility"
+                    className="absolute right-4 top-1/2 -translate-y-1/2 cursor-pointer text-slate-400 hover:text-slate-100 focus:outline-none"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={isPending}
+                className="mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-rose-200/45 bg-gradient-to-b from-[#a30c30] via-[#6e061e] to-[#3a010e] px-6 py-3.5 text-xs font-bold tracking-wide text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.4),0_0_24px_rgba(163,12,48,0.38),0_14px_28px_rgba(0,0,0,0.55)] transition-all hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isPending ? (
+                  <span className="flex items-center gap-2">
+                    <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                    Memproses...
+                  </span>
+                ) : (
+                  <>
+                    <span>Masuk Sistem</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </button>
+            </form>
+
+            {/* Info Card Box Footer */}
+            <div className="flex items-start gap-3 rounded-2xl border border-slate-300/25 bg-gradient-to-b from-[#23272e]/90 to-[#16181d]/90 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />
+              <p className="text-[11px] font-normal leading-relaxed text-slate-300">
+                Pastikan Anda menggunakan akun resmi yang terdaftar di sistem{" "}
+                <span className="font-bold text-rose-200">ANSELLAPOR</span>.
+              </p>
             </div>
-
-            <button
-              type="submit"
-              disabled={isPending}
-              className="w-full inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#800020] to-[#500010] hover:opacity-95 text-white text-xs font-bold py-3.5 px-6 rounded-2xl transition-all shadow-lg shadow-rose-950/20 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 disabled:hover:scale-100 cursor-pointer mt-2"
-            >
-              {isPending ? (
-                <span className="flex items-center gap-2">
-                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-                  Memproses...
-                </span>
-              ) : (
-                <>
-                  <span>Masuk Sistem</span>
-                  <ArrowRight className="h-4 w-4" />
-                </>
-              )}
-            </button>
-          </form>
-
-          {/* Info Card Box Footer */}
-          <div className="p-3.5 rounded-2xl bg-rose-50/50 border border-rose-100/80 flex items-start gap-3">
-            <ShieldCheck className="h-4 w-4 text-[#800020] shrink-0 mt-0.5" />
-            <p className="text-[11px] text-gray-600 font-normal leading-relaxed">
-              Pastikan Anda menggunakan akun resmi yang terdaftar di sistem{" "}
-              <span className="font-bold text-[#800020]">ANSELLAPOR</span>.
-            </p>
           </div>
         </div>
 
         {/* Footer Copyright */}
-        <div className="text-center text-[11px] text-rose-200/50 font-medium pt-1">
+        <div className="pt-1 text-center text-[11px] font-medium text-rose-200/55">
           PT Ansell Jaya Indonesia &bull; Technician Reporting System
         </div>
       </div>
