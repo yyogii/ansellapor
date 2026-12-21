@@ -62,10 +62,17 @@ const PROJECT_PAGE_SIZE = 8;
 
 const TECHNICIAN_PAGE_SIZE = 5;
 
+const DIVISION_KEYS: string[] = ["ELECTRICAL", "CAGES", "VENTILASI"];
+
+const TECHNICIAN_FILTERS = ["all", "aktif", "standby"] as const;
+
+type TechnicianFilter = (typeof TECHNICIAN_FILTERS)[number];
+
 const TECHNICIAN_SECTIONS = [
   { key: "ELECTRICAL", label: "Electrical", param: "pe" },
   { key: "CAGES", label: "Cages", param: "pc" },
   { key: "VENTILASI", label: "Ventilasi", param: "pv" },
+  { key: "LAINNYA", label: "Tanpa divisi", param: "po" },
 ] as const;
 
 const PROJECT_STATUS_FILTERS = ["all", "berjalan", "selesai", "belum"] as const;
@@ -90,6 +97,7 @@ type TechnicianProductivity = {
   total: number;
   percentage: number;
   activeProjects: string[];
+  isActive: boolean;
 };
 
 const PROJECT_STATE_META: Record<
@@ -713,22 +721,32 @@ function ProjectProgressRow({
 ========================================================= */
 
 function TechnicianRow({ item }: { item: TechnicianProductivity }) {
-  const firstProject = item.activeProjects[0] ?? "Tanpa project aktif";
+  const firstProject = item.activeProjects[0] ?? "";
 
   const extraProject =
     item.activeProjects.length > 1 ? ` +${item.activeProjects.length - 1}` : "";
 
   return (
-    <div className="flex items-center gap-2.5 rounded-xl px-2 py-2.5 transition hover:bg-rose-50/40">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-rose-50 text-xs font-black text-[#8B0025] ring-1 ring-rose-100">
+    <div
+      title={
+        item.isActive
+          ? `${item.name}: ${item.completed} dari ${item.total} pekerjaan selesai (${item.percentage}%)`
+          : `${item.name}: standby, belum ditugaskan di project aktif`
+      }
+      className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 rounded-xl px-3 py-3 transition-colors hover:bg-rose-50/60 sm:grid-cols-[2.25rem_minmax(0,1fr)_minmax(5rem,1.1fr)_auto]"
+    >
+      <div
+        className={`col-start-1 row-start-1 flex h-9 w-9 items-center justify-center rounded-full text-xs font-black ring-1 ${
+          item.isActive
+            ? "bg-rose-50 text-[#8B0025] ring-rose-100"
+            : "bg-slate-100 text-slate-500 ring-slate-200"
+        }`}
+      >
         {(item.name || "?").slice(0, 1).toUpperCase()}
       </div>
 
-      <div className="w-28 shrink-0 sm:w-32">
-        <p
-          className="truncate text-[12px] font-black text-slate-800"
-          title={item.name}
-        >
+      <div className="col-start-2 row-start-1 min-w-0">
+        <p className="truncate text-[12px] font-black text-slate-800">
           {item.name}
         </p>
 
@@ -736,25 +754,43 @@ function TechnicianRow({ item }: { item: TechnicianProductivity }) {
           className="truncate text-[10px] font-semibold text-slate-400"
           title={item.activeProjects.join(", ")}
         >
-          {firstProject}
-          {extraProject}
+          {item.isActive
+            ? `${firstProject}${extraProject}`
+            : "Belum ditugaskan"}
         </p>
       </div>
 
-      <div className="h-2.5 min-w-[60px] flex-1 overflow-hidden rounded-full bg-rose-100">
-        <div
-          className="h-full rounded-full bg-[#8B0025] transition-all duration-700"
-          style={{ width: `${item.percentage}%` }}
-        />
+      <div className="col-span-2 col-start-2 row-start-2 flex min-w-0 items-center gap-2.5 sm:col-span-1 sm:col-start-3 sm:row-start-1">
+        <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-rose-100">
+          <div
+            className="h-full rounded-full bg-[#8B0025] transition-all duration-700"
+            style={{ width: `${item.percentage}%` }}
+          />
+        </div>
+
+        <span
+          className={`w-9 shrink-0 text-right text-[10px] font-black ${
+            item.isActive ? "text-[#8B0025]" : "text-slate-300"
+          }`}
+        >
+          {item.isActive ? `${item.percentage}%` : "—"}
+        </span>
       </div>
 
-      <span className="w-9 shrink-0 text-right text-[10px] font-black text-[#8B0025]">
-        {item.percentage}%
-      </span>
-
-      <div className="w-14 shrink-0 text-right text-xs font-black text-slate-900">
-        {item.completed}
-        <span className="font-semibold text-slate-400"> / {item.total}</span>
+      <div className="col-start-3 row-start-1 flex justify-end whitespace-nowrap text-right sm:col-start-4">
+        {item.isActive ? (
+          <span className="text-xs font-black text-slate-900">
+            {item.completed}
+            <span className="font-semibold text-slate-400">
+              {" "}
+              / {item.total}
+            </span>
+          </span>
+        ) : (
+          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-black text-slate-500">
+            Standby
+          </span>
+        )}
       </div>
     </div>
   );
@@ -846,6 +882,8 @@ export default async function AdminDashboardPage({
     pe?: string;
     pc?: string;
     pv?: string;
+    po?: string;
+    tf?: string;
   }>;
 }) {
   const params = (await searchParams) ?? {};
@@ -870,11 +908,18 @@ export default async function AdminDashboardPage({
     Math.max(1, parseInt(value ?? "1", 10) || 1);
 
   /* Halaman produktivitas teknisi per section divisi */
-  const requestedTechnicianPages: Record<"pe" | "pc" | "pv", number> = {
+  const requestedTechnicianPages: Record<"pe" | "pc" | "pv" | "po", number> = {
     pe: parsePage(params.pe),
     pc: parsePage(params.pc),
     pv: parsePage(params.pv),
+    po: parsePage(params.po),
   };
+
+  const technicianFilter: TechnicianFilter = (
+    TECHNICIAN_FILTERS as readonly string[]
+  ).includes(params.tf ?? "")
+    ? (params.tf as TechnicianFilter)
+    : "all";
 
   /* =====================================================
      DATABASE
@@ -1061,7 +1106,16 @@ export default async function AdminDashboardPage({
   const buildHref = (
     overrides: Partial<
       Record<
-        "range" | "status" | "q" | "page" | "project" | "pe" | "pc" | "pv",
+        | "range"
+        | "status"
+        | "q"
+        | "page"
+        | "project"
+        | "pe"
+        | "pc"
+        | "pv"
+        | "po"
+        | "tf",
         string
       >
     > = {},
@@ -1076,6 +1130,8 @@ export default async function AdminDashboardPage({
       pe: String(requestedTechnicianPages.pe),
       pc: String(requestedTechnicianPages.pc),
       pv: String(requestedTechnicianPages.pv),
+      po: String(requestedTechnicianPages.po),
+      tf: technicianFilter,
       ...overrides,
     };
 
@@ -1098,6 +1154,10 @@ export default async function AdminDashboardPage({
     if (merged.pc && merged.pc !== "1") search.set("pc", merged.pc);
 
     if (merged.pv && merged.pv !== "1") search.set("pv", merged.pv);
+
+    if (merged.po && merged.po !== "1") search.set("po", merged.po);
+
+    if (merged.tf && merged.tf !== "all") search.set("tf", merged.tf);
 
     const qs = search.toString();
 
@@ -1383,17 +1443,18 @@ export default async function AdminDashboardPage({
     });
   });
 
-  /* Hanya teknisi yang punya penugasan di project aktif;
-     sisanya dihitung standby (konsisten dengan KPI) */
-  const productivity: TechnicianProductivity[] = allTeknisi
-    .filter((teknisi: any) => activePoolsByTechnician.has(teknisi.id))
+  /* Semua teknisi (role TEKNISI) ikut tampil, dikelompokkan per divisi.
+     Teknisi tanpa penugasan di project aktif ditandai standby. */
+  const productivityAll: TechnicianProductivity[] = allTeknisi
     .map((teknisi: any) => {
-      const pools = activePoolsByTechnician.get(teknisi.id)!;
+      const pools = activePoolsByTechnician.get(teknisi.id);
 
-      const total = [...pools].reduce(
-        (sum, poolKey) => sum + (taskTotalByPool.get(poolKey) ?? 0),
-        0,
-      );
+      const total = pools
+        ? [...pools].reduce(
+            (sum, poolKey) => sum + (taskTotalByPool.get(poolKey) ?? 0),
+            0,
+          )
+        : 0;
 
       const completed = completedTasksByTechnician.get(teknisi.id)?.size ?? 0;
 
@@ -1416,20 +1477,40 @@ export default async function AdminDashboardPage({
           total > 0 ? Math.min(100, Math.round((completed / total) * 100)) : 0,
 
         activeProjects: activeProjectsByTechnician.get(teknisi.id) ?? [],
+
+        isActive: Boolean(pools),
       };
     })
     .sort(
       (a, b) =>
+        Number(b.isActive) - Number(a.isActive) ||
         b.completed - a.completed ||
         b.total - a.total ||
         a.name.localeCompare(b.name),
     );
 
+  const technicianCount = {
+    all: productivityAll.length,
+    aktif: productivityAll.filter((item) => item.isActive).length,
+    standby: productivityAll.filter((item) => !item.isActive).length,
+  };
+
+  const productivityFiltered = productivityAll.filter(
+    (item) =>
+      technicianFilter === "all" ||
+      (technicianFilter === "aktif" ? item.isActive : !item.isActive),
+  );
+
   /* Tiga section divisi, masing-masing 5 baris per halaman */
   const productivitySections = TECHNICIAN_SECTIONS.map((section) => {
-    const list = productivity.filter(
-      (item) => item.divisionKey === section.key,
-    );
+    const belongs = (item: TechnicianProductivity) =>
+      section.key === "LAINNYA"
+        ? !DIVISION_KEYS.includes(item.divisionKey)
+        : item.divisionKey === section.key;
+
+    const overall = productivityAll.filter(belongs);
+
+    const list = productivityFiltered.filter(belongs);
 
     const totalPages = Math.max(
       1,
@@ -1442,13 +1523,15 @@ export default async function AdminDashboardPage({
 
     return {
       ...section,
+      overall: overall.length,
+      overallActive: overall.filter((item) => item.isActive).length,
       total: list.length,
       page,
       totalPages,
       start,
       rows: list.slice(start, start + TECHNICIAN_PAGE_SIZE),
     };
-  });
+  }).filter((section) => section.key !== "LAINNYA" || section.overall > 0);
 
   /* =====================================================
      KENDALA
@@ -2156,44 +2239,82 @@ export default async function AdminDashboardPage({
         description="Pekerjaan selesai dibanding total pekerjaan teknisi di project aktif, per divisi."
         icon={<Activity className="h-5 w-5" />}
       >
-        {productivity.length > 0 ? (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-4 text-[10px] font-bold text-slate-500">
-              <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm bg-[#8B0025]" />
-                Selesai
-              </span>
+        {productivityAll.length > 0 ? (
+          <div className="space-y-6 px-1 pb-1 sm:px-3">
+            {/* RINGKASAN + FILTER */}
 
-              <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm bg-rose-100" />
-                Belum selesai
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { value: "all", label: "Semua" },
+                    { value: "aktif", label: "Aktif" },
+                    { value: "standby", label: "Standby" },
+                  ] as { value: TechnicianFilter; label: string }[]
+                ).map((chip) => (
+                  <Link
+                    key={chip.value}
+                    href={buildHref(
+                      { tf: chip.value, pe: "1", pc: "1", pv: "1", po: "1" },
+                      "produktivitas-teknisi",
+                    )}
+                    className={`rounded-full px-3.5 py-1.5 text-[10px] font-black transition ${
+                      technicianFilter === chip.value
+                        ? "bg-[#800020] text-white shadow-sm"
+                        : "bg-slate-100 text-slate-500 hover:bg-rose-50 hover:text-[#8B0025]"
+                    }`}
+                  >
+                    {chip.label} {technicianCount[chip.value]}
+                  </Link>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4 text-[10px] font-bold text-slate-500">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[#8B0025]" />
+                  Selesai
+                </span>
+
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-rose-100" />
+                  Belum selesai
+                </span>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+            {/* SECTION PER DIVISI */}
+
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
               {productivitySections.map((section) => (
                 <div
                   key={section.key}
-                  className="flex flex-col rounded-2xl border border-slate-100 bg-slate-50/40 p-4"
+                  className="flex min-w-0 flex-col rounded-2xl border border-slate-100 bg-slate-50/50 p-4 sm:p-5"
                 >
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <p className="text-xs font-black text-slate-800">
-                      {section.label}
-                    </p>
+                  <div className="mb-3 flex items-start justify-between gap-3 px-1">
+                    <div className="min-w-0">
+                      <p className="text-sm font-black text-slate-900">
+                        {section.label}
+                      </p>
 
-                    <span className="rounded-lg bg-rose-50 px-2 py-1 text-[9px] font-black text-[#8B0025]">
-                      {section.total} teknisi
+                      <p className="mt-0.5 text-[10px] font-semibold text-slate-400">
+                        {section.overallActive} aktif ·{" "}
+                        {section.overall - section.overallActive} standby
+                      </p>
+                    </div>
+
+                    <span className="shrink-0 rounded-lg bg-rose-50 px-2.5 py-1 text-[10px] font-black text-[#8B0025]">
+                      {section.overall} teknisi
                     </span>
                   </div>
 
-                  <div className="min-h-[290px] flex-1 space-y-0.5">
+                  <div className="flex-1 divide-y divide-slate-100/80 xl:min-h-[345px]">
                     {section.rows.length > 0 ? (
                       section.rows.map((item) => (
                         <TechnicianRow key={item.id} item={item} />
                       ))
                     ) : (
                       <Empty
-                        text={`Belum ada teknisi ${section.label} di project aktif.`}
+                        text={`Tidak ada teknisi ${section.label} untuk filter ini.`}
                       />
                     )}
                   </div>
@@ -2219,15 +2340,13 @@ export default async function AdminDashboardPage({
               ))}
             </div>
 
-            {totalTeknisiStandby > 0 && (
-              <p className="border-t border-slate-100 pt-3 text-[10px] font-semibold text-slate-400">
-                {totalTeknisiStandby} teknisi lain standby (belum ditugaskan di
-                project aktif)
-              </p>
-            )}
+            <p className="border-t border-slate-100 pt-4 text-[10px] font-semibold text-slate-400">
+              Total {technicianCount.all} teknisi · {technicianCount.aktif}{" "}
+              bertugas di project aktif · {technicianCount.standby} standby
+            </p>
           </div>
         ) : (
-          <Empty text="Belum ada teknisi yang ditugaskan di project aktif." />
+          <Empty text="Belum ada data teknisi." />
         )}
       </SectionCard>
 
