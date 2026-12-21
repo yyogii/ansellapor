@@ -13,7 +13,6 @@ import {
   CheckCircle2,
   Clock3,
   FileText,
-  FolderKanban,
   MapPin,
   TrendingUp,
   UserCheck,
@@ -23,6 +22,11 @@ import {
   ClipboardList,
   Wrench,
   Plus,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Search,
+  X,
 } from "lucide-react";
 
 /* =========================================================
@@ -48,6 +52,59 @@ const RANGE_OPTIONS = [
 ];
 
 const DIVISIONS = ["Electrical", "Cages", "Ventilasi"] as const;
+
+/* Warna project (keluarga maroon) dipakai konsisten di donut kendala & bar barang kurang */
+const PROJECT_SHADES = ["#8B0025", "#E07A8F", "#5C0019", "#D1456B", "#F2AEBB"];
+
+const OTHER_COLOR = "#CBD5E1";
+
+const PROJECT_PAGE_SIZE = 8;
+
+const TECHNICIAN_VISIBLE = 10;
+
+const PROJECT_STATUS_FILTERS = ["all", "berjalan", "selesai", "belum"] as const;
+
+type StatusFilter = (typeof PROJECT_STATUS_FILTERS)[number];
+
+type ProjectState = "berjalan" | "selesai" | "belum";
+
+type ProjectRow = {
+  id: string;
+  nama: string;
+  progress: number;
+  state: ProjectState;
+};
+
+type TechnicianProductivity = {
+  id: string;
+  name: string;
+  division: string;
+  completed: number;
+  total: number;
+  percentage: number;
+  activeProjects: string[];
+};
+
+const PROJECT_STATE_META: Record<
+  ProjectState,
+  { label: string; color: string; badge: string }
+> = {
+  berjalan: {
+    label: "Berjalan",
+    color: "#8B0025",
+    badge: "bg-rose-50 text-[#8B0025]",
+  },
+  selesai: {
+    label: "Selesai",
+    color: "#10B981",
+    badge: "bg-emerald-50 text-emerald-700",
+  },
+  belum: {
+    label: "Belum mulai",
+    color: "#CBD5E1",
+    badge: "bg-slate-100 text-slate-500",
+  },
+};
 
 /* =========================================================
    HELPER
@@ -432,6 +489,21 @@ function DonutChart({
               return null;
             }
 
+            /* Satu segmen penuh (360°) tidak bisa digambar dengan arc path */
+            if (sweep >= 359.99) {
+              return (
+                <circle
+                  key={`${item.label}-${index}`}
+                  cx="80"
+                  cy="80"
+                  r={radius}
+                  fill="none"
+                  stroke={item.color ?? COLORS[index % COLORS.length]}
+                  strokeWidth="18"
+                />
+              );
+            }
+
             return (
               <path
                 key={`${item.label}-${index}`}
@@ -490,7 +562,9 @@ function SectionCard({
   icon,
   children,
   className = "",
+  id,
 }: {
+  id?: string;
   title: string;
   description?: string;
   icon: ReactNode;
@@ -499,7 +573,8 @@ function SectionCard({
 }) {
   return (
     <section
-      className={`overflow-hidden rounded-[26px] border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,23,42,0.045)] ${className}`}
+      id={id}
+      className={`scroll-mt-6 overflow-hidden rounded-[26px] border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(15,23,42,0.045)] ${className}`}
     >
       <div className="flex items-start gap-3 border-b border-slate-100 px-6 py-5">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-[#8B0025] ring-1 ring-rose-100">
@@ -535,6 +610,143 @@ function Empty({ text }: { text: string }) {
 }
 
 /* =========================================================
+   PROGRESS PROJECT ROW (LOLLIPOP)
+========================================================= */
+
+function ProjectProgressRow({
+  row,
+  selectHref,
+  detailHref,
+  selected,
+}: {
+  row: ProjectRow;
+  selectHref: string;
+  detailHref: string;
+  selected: boolean;
+}) {
+  const meta = PROJECT_STATE_META[row.state];
+
+  return (
+    <div
+      className={`grid grid-cols-[minmax(0,6.5rem)_1fr_2.75rem] items-center gap-3 rounded-xl px-2 py-2.5 transition sm:grid-cols-[minmax(0,10rem)_1fr_2.75rem_5.5rem_1rem] ${
+        selected ? "bg-rose-50/60 ring-1 ring-rose-100" : "hover:bg-slate-50"
+      }`}
+    >
+      <Link
+        href={selectHref}
+        title={row.nama}
+        className={`truncate text-[11px] font-black transition hover:text-[#8B0025] ${
+          selected ? "text-[#8B0025]" : "text-slate-800"
+        }`}
+      >
+        {row.nama}
+      </Link>
+
+      <div className="relative mx-2 h-5">
+        {[0, 50, 100].map((grid) => (
+          <span
+            key={grid}
+            className="absolute inset-y-0 w-px border-l border-dashed border-slate-200"
+            style={{ left: `${grid}%` }}
+          />
+        ))}
+
+        <span className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-slate-100" />
+
+        {row.progress > 0 && (
+          <span
+            className="absolute left-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full"
+            style={{
+              width: `${row.progress}%`,
+              backgroundColor: meta.color,
+            }}
+          />
+        )}
+
+        {row.state === "selesai" ? (
+          <span
+            className="absolute top-1/2 flex h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-emerald-500 text-white"
+            style={{ left: `${row.progress}%` }}
+          >
+            <Check className="h-3 w-3" strokeWidth={3} />
+          </span>
+        ) : (
+          <span
+            className={`absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#8B0025] ${
+              row.state === "berjalan" ? "bg-[#8B0025]" : "bg-white"
+            }`}
+            style={{ left: `${row.progress}%` }}
+          />
+        )}
+      </div>
+
+      <span className="text-right text-[11px] font-black text-slate-900">
+        {row.progress}%
+      </span>
+
+      <span
+        className={`hidden justify-center rounded-full px-2.5 py-1 text-[9px] font-black sm:inline-flex ${meta.badge}`}
+      >
+        {meta.label}
+      </span>
+
+      <Link
+        href={detailHref}
+        aria-label={`Buka detail ${row.nama}`}
+        className="hidden text-slate-300 transition hover:text-[#8B0025] sm:block"
+      >
+        <ArrowRight className="h-3.5 w-3.5" />
+      </Link>
+    </div>
+  );
+}
+
+/* =========================================================
+   PRODUKTIVITAS TEKNISI ROW
+========================================================= */
+
+function TechnicianRow({ item }: { item: TechnicianProductivity }) {
+  const firstProject = item.activeProjects[0] ?? "Tanpa project aktif";
+
+  const extraProject =
+    item.activeProjects.length > 1 ? ` +${item.activeProjects.length - 1}` : "";
+
+  return (
+    <div className="flex items-center gap-3 rounded-xl px-2 py-2.5 transition hover:bg-rose-50/40">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-rose-50 text-xs font-black text-[#8B0025] ring-1 ring-rose-100">
+        {(item.name || "?").slice(0, 1).toUpperCase()}
+      </div>
+
+      <div className="w-36 shrink-0 sm:w-44">
+        <p className="truncate text-[12px] font-black text-slate-800">
+          {item.name}
+        </p>
+
+        <p
+          className="truncate text-[10px] font-semibold text-slate-400"
+          title={item.activeProjects.join(", ")}
+        >
+          {item.division} · {firstProject}
+          {extraProject}
+        </p>
+      </div>
+
+      <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-rose-100">
+        <div
+          className="h-full rounded-full bg-[#8B0025] transition-all duration-700"
+          style={{ width: `${item.percentage}%` }}
+        />
+      </div>
+
+      <div className="w-14 shrink-0 text-right text-xs font-black text-slate-900">
+        {item.completed}
+        <span className="font-semibold text-slate-400"> / {item.total}</span>
+      </div>
+    </div>
+  );
+}
+
+/* =========================================================
    MAIN
 ========================================================= */
 
@@ -543,6 +755,10 @@ export default async function AdminDashboardPage({
 }: {
   searchParams?: Promise<{
     range?: string;
+    status?: string;
+    q?: string;
+    page?: string;
+    project?: string;
   }>;
 }) {
   const params = (await searchParams) ?? {};
@@ -550,6 +766,18 @@ export default async function AdminDashboardPage({
   const range = ["7", "30", "90", "180"].includes(params.range ?? "")
     ? Number(params.range)
     : 30;
+
+  const statusFilter: StatusFilter = (
+    PROJECT_STATUS_FILTERS as readonly string[]
+  ).includes(params.status ?? "")
+    ? (params.status as StatusFilter)
+    : "all";
+
+  const searchQuery = (params.q ?? "").trim();
+
+  const requestedPage = Math.max(1, parseInt(params.page ?? "1", 10) || 1);
+
+  const selectedProjectId = params.project ?? "";
 
   /* =====================================================
      DATABASE
@@ -650,14 +878,130 @@ export default async function AdminDashboardPage({
   );
 
   /* =====================================================
-     TREND PROJECT
+     PROGRESS PROJECT (LIST + FILTER + PAGINATION)
   ===================================================== */
 
-  const projectsForTrend = allProjects.filter(
-    (project: any) => (project.laporanHarian ?? []).length > 0,
+  const projectRows: ProjectRow[] = allProjects.map((project: any) => {
+    const computed = progressOfProject(project);
+
+    /* Status "Selesai" di database dianggap final oleh admin */
+    const isDone = normalize(project.status) === "selesai" || computed >= 100;
+
+    const state: ProjectState = isDone
+      ? "selesai"
+      : computed <= 0
+        ? "belum"
+        : "berjalan";
+
+    return {
+      id: project.id,
+      nama: project.nama || "Project",
+      progress: isDone ? 100 : computed,
+      state,
+    };
+  });
+
+  const projectStateCount: Record<ProjectState, number> = {
+    berjalan: projectRows.filter((row) => row.state === "berjalan").length,
+    selesai: projectRows.filter((row) => row.state === "selesai").length,
+    belum: projectRows.filter((row) => row.state === "belum").length,
+  };
+
+  const projectStatusData = (
+    ["berjalan", "selesai", "belum"] as ProjectState[]
+  ).map((key) => ({
+    label: PROJECT_STATE_META[key].label,
+    value: projectStateCount[key],
+    color: PROJECT_STATE_META[key].color,
+  }));
+
+  /* Berjalan tampil lebih dulu, project selesai di urutan terakhir */
+  const stateRank: Record<ProjectState, number> = {
+    berjalan: 0,
+    belum: 1,
+    selesai: 2,
+  };
+
+  const filteredProjectRows = projectRows
+    .filter(
+      (row) =>
+        (statusFilter === "all" || row.state === statusFilter) &&
+        (!searchQuery || normalize(row.nama).includes(normalize(searchQuery))),
+    )
+    .sort(
+      (a, b) =>
+        stateRank[a.state] - stateRank[b.state] ||
+        b.progress - a.progress ||
+        a.nama.localeCompare(b.nama),
+    );
+
+  const projectTotalPages = Math.max(
+    1,
+    Math.ceil(filteredProjectRows.length / PROJECT_PAGE_SIZE),
   );
 
-  const trend = buildProgressTrend(projectsForTrend, range);
+  const projectPage = Math.min(requestedPage, projectTotalPages);
+
+  const projectPageStart = (projectPage - 1) * PROJECT_PAGE_SIZE;
+
+  const pagedProjectRows = filteredProjectRows.slice(
+    projectPageStart,
+    projectPageStart + PROJECT_PAGE_SIZE,
+  );
+
+  const statusChips: { value: StatusFilter; label: string; count: number }[] = [
+    { value: "all", label: "Semua", count: projectRows.length },
+    {
+      value: "berjalan",
+      label: "Berjalan",
+      count: projectStateCount.berjalan,
+    },
+    { value: "selesai", label: "Selesai", count: projectStateCount.selesai },
+    { value: "belum", label: "Belum mulai", count: projectStateCount.belum },
+  ];
+
+  /* Link yang mempertahankan filter, pencarian, halaman, project & periode */
+  const buildHref = (
+    overrides: Partial<
+      Record<"range" | "status" | "q" | "page" | "project", string>
+    > = {},
+  ) => {
+    const merged = {
+      range: String(range),
+      status: statusFilter,
+      q: searchQuery,
+      page: String(projectPage),
+      project: selectedProjectId,
+      ...overrides,
+    };
+
+    const search = new URLSearchParams();
+
+    if (merged.range && merged.range !== "30")
+      search.set("range", merged.range);
+
+    if (merged.status && merged.status !== "all")
+      search.set("status", merged.status);
+
+    if (merged.q) search.set("q", merged.q);
+
+    if (merged.page && merged.page !== "1") search.set("page", merged.page);
+
+    if (merged.project) search.set("project", merged.project);
+
+    const qs = search.toString();
+
+    return `?${qs}#progress-project`;
+  };
+
+  /* Tren harian hanya dihitung untuk project yang dipilih */
+  const selectedProject: any =
+    allProjects.find((project: any) => project.id === selectedProjectId) ??
+    null;
+
+  const trend = selectedProject
+    ? buildProgressTrend([selectedProject], range)
+    : [];
 
   /* =====================================================
      KPI
@@ -797,29 +1141,63 @@ export default async function AdminDashboardPage({
   ];
 
   /* =====================================================
-     PRODUKTIVITAS TEKNISI
+     WARNA PROJECT (KONSISTEN DI KENDALA & BARANG)
   ===================================================== */
 
-  const productivityMap = new Map<string, number>();
-
-  allTeknisi.forEach((teknisi: any) => {
-    productivityMap.set(teknisi.id, 0);
-  });
+  const projectNameById = new Map<string, string>();
 
   allProjects.forEach((project: any) => {
-    (project.laporanHarian ?? []).forEach((laporan: any) => {
-      if (!laporan.teknisiId) {
-        return;
-      }
+    projectNameById.set(project.id, project.nama || "Project");
+  });
 
-      const completed = (laporan.detailPekerjaan ?? []).filter(
-        (detail: any) => detail.isCompleted,
-      ).length;
+  const projectReportCount = new Map<string, number>();
 
-      productivityMap.set(
-        laporan.teknisiId,
-        (productivityMap.get(laporan.teknisiId) ?? 0) + completed,
-      );
+  [...allLaporanKendala, ...allLaporanBarang].forEach((item: any) => {
+    if (!item.projectId) return;
+
+    projectReportCount.set(
+      item.projectId,
+      (projectReportCount.get(item.projectId) ?? 0) + 1,
+    );
+  });
+
+  const projectColorMap = new Map<string, string>(
+    [...projectReportCount.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, PROJECT_SHADES.length)
+      .map(([id], index) => [id, PROJECT_SHADES[index]] as [string, string]),
+  );
+
+  const colorOfProject = (projectId: string) =>
+    projectColorMap.get(projectId) ?? OTHER_COLOR;
+
+  /* =====================================================
+     PRODUKTIVITAS TEKNISI
+     Total  = pekerjaan (MasterPekerjaanProject) pada project aktif
+              yang kategorinya sama dengan divisi penugasan teknisi
+     Selesai = pekerjaan unik di total tersebut yang dicentang
+              (isCompleted) pada laporan harian teknisi itu
+  ===================================================== */
+
+  const masterTaskInfo = new Map<
+    string,
+    { projectId: string; kategori: string }
+  >();
+
+  const taskTotalByPool = new Map<string, number>();
+
+  allProjects.forEach((project: any) => {
+    (project.masterPekerjaan ?? []).forEach((task: any) => {
+      const kategori = String(task.kategori ?? "").toUpperCase();
+
+      masterTaskInfo.set(String(task.id), {
+        projectId: project.id,
+        kategori,
+      });
+
+      const poolKey = `${project.id}|${kategori}`;
+
+      taskTotalByPool.set(poolKey, (taskTotalByPool.get(poolKey) ?? 0) + 1);
     });
   });
 
@@ -828,6 +1206,8 @@ export default async function AdminDashboardPage({
   ===================================================== */
 
   const activeProjectsByTechnician = new Map<string, string[]>();
+
+  const activePoolsByTechnician = new Map<string, Set<string>>();
 
   projectTechnicians.forEach((assignment: any) => {
     if (normalize(assignment.project?.status) !== "aktif") {
@@ -845,63 +1225,279 @@ export default async function AdminDashboardPage({
     if (!list.includes(projectName)) {
       list.push(projectName);
     }
+
+    if (!activePoolsByTechnician.has(assignment.teknisiId)) {
+      activePoolsByTechnician.set(assignment.teknisiId, new Set<string>());
+    }
+
+    activePoolsByTechnician
+      .get(assignment.teknisiId)!
+      .add(
+        `${assignment.projectId}|${String(assignment.divisi ?? "").toUpperCase()}`,
+      );
   });
 
-  const productivity = allTeknisi
-    .map((teknisi: any) => ({
-      id: teknisi.id,
+  const completedTasksByTechnician = new Map<string, Set<string>>();
 
-      name: teknisi.nama || "Tanpa Nama",
+  allProjects.forEach((project: any) => {
+    (project.laporanHarian ?? []).forEach((laporan: any) => {
+      if (!laporan.teknisiId) {
+        return;
+      }
 
-      division: teknisi.divisi || "-",
+      const pools = activePoolsByTechnician.get(laporan.teknisiId);
 
-      completed: productivityMap.get(teknisi.id) ?? 0,
+      if (!pools) {
+        return;
+      }
 
-      activeProjects: activeProjectsByTechnician.get(teknisi.id) ?? [],
-    }))
-    .sort((a, b) => b.completed - a.completed);
+      (laporan.detailPekerjaan ?? []).forEach((detail: any) => {
+        if (!detail.isCompleted) {
+          return;
+        }
 
-  const maxProductivity = Math.max(
-    ...productivity.map((item) => item.completed),
-    1,
-  );
+        const info = masterTaskInfo.get(String(detail.masterPekerjaanId));
+
+        if (!info || !pools.has(`${info.projectId}|${info.kategori}`)) {
+          return;
+        }
+
+        if (!completedTasksByTechnician.has(laporan.teknisiId)) {
+          completedTasksByTechnician.set(laporan.teknisiId, new Set<string>());
+        }
+
+        completedTasksByTechnician
+          .get(laporan.teknisiId)!
+          .add(String(detail.masterPekerjaanId));
+      });
+    });
+  });
+
+  /* Hanya teknisi yang punya penugasan di project aktif;
+     sisanya dihitung standby (konsisten dengan KPI) */
+  const productivity: TechnicianProductivity[] = allTeknisi
+    .filter((teknisi: any) => activePoolsByTechnician.has(teknisi.id))
+    .map((teknisi: any) => {
+      const pools = activePoolsByTechnician.get(teknisi.id)!;
+
+      const total = [...pools].reduce(
+        (sum, poolKey) => sum + (taskTotalByPool.get(poolKey) ?? 0),
+        0,
+      );
+
+      const completed = completedTasksByTechnician.get(teknisi.id)?.size ?? 0;
+
+      const divisionKey = String(teknisi.divisi ?? "").toUpperCase();
+
+      return {
+        id: teknisi.id,
+
+        name: teknisi.nama || "Tanpa Nama",
+
+        division: divisionLabels[divisionKey] ?? (teknisi.divisi || "-"),
+
+        completed,
+
+        total,
+
+        percentage:
+          total > 0 ? Math.min(100, Math.round((completed / total) * 100)) : 0,
+
+        activeProjects: activeProjectsByTechnician.get(teknisi.id) ?? [],
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.completed - a.completed ||
+        b.total - a.total ||
+        a.name.localeCompare(b.name),
+    );
+
+  const productivityVisible = productivity.slice(0, TECHNICIAN_VISIBLE);
+
+  const productivityExtra = productivity.slice(TECHNICIAN_VISIBLE);
 
   /* =====================================================
      KENDALA
   ===================================================== */
 
-  const issueCount: Record<string, number> = {};
+  const issueGroups = new Map<
+    string,
+    {
+      label: string;
+      count: number;
+      projects: Map<string, number>;
+    }
+  >();
 
   allLaporanKendala.forEach((item: any) => {
     const label = item.catatanKendala?.trim() || "Kendala umum";
 
-    issueCount[label] = (issueCount[label] || 0) + 1;
+    const key = normalize(label);
+
+    if (!issueGroups.has(key)) {
+      issueGroups.set(key, { label, count: 0, projects: new Map() });
+    }
+
+    const group = issueGroups.get(key)!;
+
+    group.count += 1;
+
+    group.projects.set(
+      item.projectId,
+      (group.projects.get(item.projectId) ?? 0) + 1,
+    );
   });
 
-  const topIssues = Object.entries(issueCount)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 5);
+  const topIssues = [...issueGroups.values()]
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 5)
+    .map((issue) => ({
+      label: issue.label,
+      count: issue.count,
+      projects: [...issue.projects.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([projectId]) => ({
+          id: projectId,
+          name: projectNameById.get(projectId) ?? "Project",
+        })),
+    }));
 
-  const maxIssue = Math.max(...topIssues.map((item) => item[1]), 1);
+  /* Sebaran kendala per project (donut) */
+
+  const kendalaByProject = new Map<string, number>();
+
+  allLaporanKendala.forEach((item: any) => {
+    kendalaByProject.set(
+      item.projectId,
+      (kendalaByProject.get(item.projectId) ?? 0) + 1,
+    );
+  });
+
+  const kendalaDonutData = (() => {
+    const entries = [...kendalaByProject.entries()];
+
+    const colored = entries
+      .filter(([projectId]) => projectColorMap.has(projectId))
+      .sort((a, b) => b[1] - a[1])
+      .map(([projectId, value]) => ({
+        label: projectNameById.get(projectId) ?? "Project",
+        value,
+        color: colorOfProject(projectId),
+      }));
+
+    const other = entries
+      .filter(([projectId]) => !projectColorMap.has(projectId))
+      .reduce((sum, [, value]) => sum + value, 0);
+
+    return other > 0
+      ? [...colored, { label: "Lainnya", value: other, color: OTHER_COLOR }]
+      : colored;
+  })();
 
   /* =====================================================
      BARANG
   ===================================================== */
 
-  const materialCount: Record<string, number> = {};
+  const materialGroups = new Map<
+    string,
+    {
+      label: string;
+      unit: string;
+      total: number;
+      byProject: Map<string, number>;
+    }
+  >();
 
   allLaporanBarang.forEach((item: any) => {
     const label = item.namaBarang?.trim() || "Material";
 
-    materialCount[label] =
-      (materialCount[label] || 0) + Number(item.jumlah || 0);
+    const key = normalize(label);
+
+    const quantity = Number(item.jumlah || 0);
+
+    if (!materialGroups.has(key)) {
+      materialGroups.set(key, {
+        label,
+        unit: item.satuan?.trim() || "pcs",
+        total: 0,
+        byProject: new Map(),
+      });
+    }
+
+    const group = materialGroups.get(key)!;
+
+    group.total += quantity;
+
+    group.byProject.set(
+      item.projectId,
+      (group.byProject.get(item.projectId) ?? 0) + quantity,
+    );
   });
 
-  const topMaterials = Object.entries(materialCount)
-    .sort((a, b) => b[1] - a[1])
+  const topMaterials = [...materialGroups.values()]
+    .sort((a, b) => b.total - a.total)
     .slice(0, 5);
 
-  const maxMaterial = Math.max(...topMaterials.map((item) => item[1]), 1);
+  const maxMaterial = Math.max(...topMaterials.map((item) => item.total), 1);
+
+  /* Segmen warna per project untuk satu bar material */
+  const getMaterialSegments = (material: (typeof topMaterials)[number]) => {
+    const segments = [...projectColorMap.keys()]
+      .filter((projectId) => (material.byProject.get(projectId) ?? 0) > 0)
+      .map((projectId) => ({
+        id: projectId,
+        label: projectNameById.get(projectId) ?? "Project",
+        quantity: material.byProject.get(projectId) ?? 0,
+        color: colorOfProject(projectId),
+      }));
+
+    const otherQuantity = [...material.byProject.entries()]
+      .filter(([projectId]) => !projectColorMap.has(projectId))
+      .reduce((sum, [, value]) => sum + value, 0);
+
+    if (otherQuantity > 0) {
+      segments.push({
+        id: "__other",
+        label: "Lainnya",
+        quantity: otherQuantity,
+        color: OTHER_COLOR,
+      });
+    }
+
+    return segments;
+  };
+
+  const materialLegend = (() => {
+    const usedProjectIds = new Set<string>();
+
+    const flags = { hasOther: false };
+
+    topMaterials.forEach((material) => {
+      material.byProject.forEach((quantity, projectId) => {
+        if (quantity <= 0) return;
+
+        if (projectColorMap.has(projectId)) {
+          usedProjectIds.add(projectId);
+        } else {
+          flags.hasOther = true;
+        }
+      });
+    });
+
+    const items = [...projectColorMap.keys()]
+      .filter((projectId) => usedProjectIds.has(projectId))
+      .map((projectId) => ({
+        label: projectNameById.get(projectId) ?? "Project",
+        color: colorOfProject(projectId),
+      }));
+
+    if (flags.hasOther) {
+      items.push({ label: "Lainnya", color: OTHER_COLOR });
+    }
+
+    return items;
+  })();
 
   /* =====================================================
      RENDER
@@ -1094,70 +1690,233 @@ export default async function AdminDashboardPage({
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.7fr_1fr]">
         <SectionCard
-          title="Tren Progress Project"
-          description="Perubahan akumulasi progress berdasarkan laporan pekerjaan harian."
+          id="progress-project"
+          title="Progress Project"
+          description="Status dan progress akumulasi tiap project. Klik nama project untuk melihat tren harian."
           icon={<TrendingUp className="h-5 w-5" />}
         >
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-[11px] text-slate-500">
-              <Clock3 className="h-3.5 w-3.5" />
+          {allProjects.length > 0 ? (
+            <div className="space-y-5">
+              {/* RINGKASAN STATUS + FILTER */}
 
-              <span>
-                Periode{" "}
-                {
-                  RANGE_OPTIONS.find((item) => item.value === String(range))
-                    ?.label
-                }
-              </span>
+              <div className="flex flex-wrap items-center justify-between gap-5">
+                <div className="w-[290px] max-w-full">
+                  <DonutChart
+                    data={projectStatusData}
+                    total={allProjects.length}
+                    centerLabel="Project"
+                    size={120}
+                  />
+                </div>
 
-              <span className="hidden sm:inline">
-                • Progress akumulasi project
-              </span>
-            </div>
+                <div className="flex min-w-[250px] flex-1 flex-col gap-3 sm:items-end">
+                  <div className="flex flex-wrap gap-1.5">
+                    {statusChips.map((chip) => (
+                      <Link
+                        key={chip.value}
+                        href={buildHref({ status: chip.value, page: "1" })}
+                        className={`rounded-full px-3 py-1.5 text-[10px] font-black transition ${
+                          statusFilter === chip.value
+                            ? "bg-[#800020] text-white shadow-sm"
+                            : "bg-slate-100 text-slate-500 hover:bg-rose-50 hover:text-[#8B0025]"
+                        }`}
+                      >
+                        {chip.label} {chip.count}
+                      </Link>
+                    ))}
+                  </div>
 
-            <div className="flex rounded-xl bg-slate-100 p-1">
-              {RANGE_OPTIONS.map((option) => (
-                <Link
-                  key={option.value}
-                  href={`?range=${option.value}`}
-                  className={`rounded-lg px-2.5 py-1.5 text-[9px] font-black transition ${
-                    String(range) === option.value
-                      ? "bg-[#800020] text-white shadow-sm"
-                      : "text-slate-500 hover:bg-white hover:text-slate-800"
-                  }`}
-                >
-                  {option.label}
-                </Link>
-              ))}
-            </div>
-          </div>
-
-          {projectsForTrend.length > 0 ? (
-            <>
-              <TrendChart trend={trend} projects={projectsForTrend} />
-
-              <div className="mt-4 flex max-h-20 flex-wrap gap-x-5 gap-y-2 overflow-y-auto border-t border-slate-100 pt-4">
-                {projectsForTrend.map((project, index) => (
-                  <div
-                    key={project.id}
-                    className="flex items-center gap-2 text-[10px] font-semibold text-slate-600"
+                  <form
+                    action="#progress-project"
+                    method="get"
+                    className="relative w-full sm:w-64"
                   >
-                    <span
-                      className="h-2.5 w-2.5 rounded-full"
-                      style={{
-                        background: COLORS[index % COLORS.length],
-                      }}
+                    {range !== 30 && (
+                      <input type="hidden" name="range" value={range} />
+                    )}
+
+                    {statusFilter !== "all" && (
+                      <input type="hidden" name="status" value={statusFilter} />
+                    )}
+
+                    {selectedProjectId && (
+                      <input
+                        type="hidden"
+                        name="project"
+                        value={selectedProjectId}
+                      />
+                    )}
+
+                    <input
+                      type="text"
+                      name="q"
+                      defaultValue={searchQuery}
+                      placeholder="Cari project..."
+                      className="w-full rounded-full border border-slate-200 bg-white py-2 pl-4 pr-10 text-[11px] font-medium text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-rose-300 focus:ring-2 focus:ring-rose-100"
                     />
 
-                    <span className="max-w-[180px] truncate">
-                      {project.nama}
-                    </span>
-                  </div>
-                ))}
+                    <button
+                      type="submit"
+                      aria-label="Cari project"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-[#8B0025]"
+                    >
+                      <Search className="h-3.5 w-3.5" />
+                    </button>
+                  </form>
+                </div>
               </div>
-            </>
+
+              {/* LIST PROGRESS (LOLLIPOP) */}
+
+              {pagedProjectRows.length > 0 ? (
+                <div>
+                  <div className="grid grid-cols-[minmax(0,6.5rem)_1fr_2.75rem] gap-3 px-2 pb-1 sm:grid-cols-[minmax(0,10rem)_1fr_2.75rem_5.5rem_1rem]">
+                    <div />
+
+                    <div className="relative mx-2 h-3 text-[9px] font-semibold text-slate-400">
+                      <span className="absolute left-0 -translate-x-1/2">
+                        0
+                      </span>
+
+                      <span className="absolute left-1/2 -translate-x-1/2">
+                        50
+                      </span>
+
+                      <span className="absolute right-0 translate-x-1/2">
+                        100%
+                      </span>
+                    </div>
+
+                    <div />
+
+                    <div className="hidden sm:block" />
+
+                    <div className="hidden sm:block" />
+                  </div>
+
+                  <div className="divide-y divide-slate-100 border-t border-slate-100">
+                    {pagedProjectRows.map((row) => (
+                      <ProjectProgressRow
+                        key={row.id}
+                        row={row}
+                        selected={row.id === selectedProjectId}
+                        selectHref={buildHref({ project: row.id })}
+                        detailHref={`/admin/project/${row.id}`}
+                      />
+                    ))}
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 text-[10px] font-semibold text-slate-500">
+                    <span>
+                      Menampilkan {projectPageStart + 1}–
+                      {projectPageStart + pagedProjectRows.length} dari{" "}
+                      {filteredProjectRows.length} project
+                    </span>
+
+                    <div className="flex items-center gap-2">
+                      {projectPage > 1 ? (
+                        <Link
+                          href={buildHref({ page: String(projectPage - 1) })}
+                          aria-label="Halaman sebelumnya"
+                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-500 transition hover:bg-rose-50 hover:text-[#8B0025]"
+                        >
+                          <ChevronLeft className="h-3.5 w-3.5" />
+                        </Link>
+                      ) : (
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-50 text-slate-300">
+                          <ChevronLeft className="h-3.5 w-3.5" />
+                        </span>
+                      )}
+
+                      <span className="font-black text-[#8B0025]">
+                        Halaman {projectPage} / {projectTotalPages}
+                      </span>
+
+                      {projectPage < projectTotalPages ? (
+                        <Link
+                          href={buildHref({ page: String(projectPage + 1) })}
+                          aria-label="Halaman berikutnya"
+                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-500 transition hover:bg-rose-50 hover:text-[#8B0025]"
+                        >
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        </Link>
+                      ) : (
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-50 text-slate-300">
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <Empty text="Tidak ada project yang cocok dengan filter atau pencarian." />
+              )}
+
+              {/* TREN HARIAN PROJECT TERPILIH */}
+
+              {selectedProject ? (
+                <div className="rounded-2xl border border-rose-100 bg-rose-50/30 p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-black text-slate-800">
+                        Tren {selectedProject.nama}
+                      </p>
+
+                      <p className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-500">
+                        <Clock3 className="h-3 w-3" />
+                        Periode{" "}
+                        {
+                          RANGE_OPTIONS.find(
+                            (item) => item.value === String(range),
+                          )?.label
+                        }{" "}
+                        • Progress akumulasi per hari
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <div className="flex rounded-xl bg-slate-100 p-1">
+                        {RANGE_OPTIONS.map((option) => (
+                          <Link
+                            key={option.value}
+                            href={buildHref({ range: option.value })}
+                            className={`rounded-lg px-2.5 py-1.5 text-[9px] font-black transition ${
+                              String(range) === option.value
+                                ? "bg-[#800020] text-white shadow-sm"
+                                : "text-slate-500 hover:bg-white hover:text-slate-800"
+                            }`}
+                          >
+                            {option.label}
+                          </Link>
+                        ))}
+                      </div>
+
+                      <Link
+                        href={buildHref({ project: "" })}
+                        aria-label="Tutup tren project"
+                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-slate-400 ring-1 ring-slate-200 transition hover:text-[#8B0025]"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
+                  </div>
+
+                  {(selectedProject.laporanHarian ?? []).length > 0 ? (
+                    <TrendChart trend={trend} projects={[selectedProject]} />
+                  ) : (
+                    <Empty text="Project ini belum memiliki laporan harian untuk dibuat grafik progress." />
+                  )}
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-3 text-[11px] font-medium text-slate-400">
+                  <Clock3 className="h-3.5 w-3.5 shrink-0" />
+                  Pilih salah satu project di atas untuk melihat tren progress
+                  hariannya.
+                </div>
+              )}
+            </div>
           ) : (
-            <Empty text="Belum ada laporan pekerjaan yang dapat digunakan untuk membuat grafik progress." />
+            <Empty text="Belum ada project untuk ditampilkan." />
           )}
         </SectionCard>
 
@@ -1260,112 +2019,53 @@ export default async function AdminDashboardPage({
 
       <SectionCard
         title="Produktivitas Teknisi"
-        description="Jumlah pekerjaan selesai dan project aktif masing-masing teknisi."
+        description="Pekerjaan selesai dibanding total pekerjaan teknisi di project aktif."
         icon={<Activity className="h-5 w-5" />}
       >
         {productivity.length > 0 ? (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {productivity.map((item) => {
-              const percentage =
-                item.completed > 0
-                  ? Math.max(
-                      8,
-                      Math.round((item.completed / maxProductivity) * 100),
-                    )
-                  : 0;
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-4 text-[10px] font-bold text-slate-500">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-[#8B0025]" />
+                Selesai
+              </span>
 
-              return (
-                <details
-                  key={item.id}
-                  className="group overflow-hidden rounded-2xl border border-slate-200 bg-white transition-all duration-300 hover:border-rose-200 hover:shadow-[0_10px_28px_rgba(139,0,37,0.06)]"
-                >
-                  <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 [&::-webkit-details-marker]:hidden">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-xs font-black text-[#8B0025] ring-1 ring-rose-100">
-                      {(item.name || "?").slice(0, 1).toUpperCase()}
-                    </div>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-rose-100" />
+                Belum selesai
+              </span>
+            </div>
 
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="truncate text-[11px] font-black text-slate-800">
-                          {item.name}
-                        </p>
+            <div className="grid grid-cols-1 gap-x-10 gap-y-0.5 xl:grid-cols-2">
+              {productivityVisible.map((item) => (
+                <TechnicianRow key={item.id} item={item} />
+              ))}
+            </div>
 
-                        <span className="shrink-0 rounded-lg bg-rose-50 px-2 py-1 text-[9px] font-black text-[#8B0025]">
-                          {item.completed} pekerjaan
-                        </span>
-                      </div>
+            {productivityExtra.length > 0 && (
+              <details className="group">
+                <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2 text-[10px] font-black text-slate-600 transition hover:bg-rose-50 hover:text-[#8B0025] [&::-webkit-details-marker]:hidden">
+                  Tampilkan {productivityExtra.length} teknisi lainnya
+                  <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
+                </summary>
 
-                      <p className="mt-0.5 truncate text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                        {item.division}
-                      </p>
-                    </div>
+                <div className="mt-3 grid grid-cols-1 gap-x-10 gap-y-0.5 xl:grid-cols-2">
+                  {productivityExtra.map((item) => (
+                    <TechnicianRow key={item.id} item={item} />
+                  ))}
+                </div>
+              </details>
+            )}
 
-                    <ChevronDown className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
-                  </summary>
-
-                  <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-3">
-                    {/* PROGRESS */}
-
-                    <div>
-                      <div className="mb-1.5 flex items-center justify-between">
-                        <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                          Progress Pekerjaan
-                        </span>
-
-                        <span className="text-[10px] font-black text-[#8B0025]">
-                          {percentage}%
-                        </span>
-                      </div>
-
-                      <div className="h-2 overflow-hidden rounded-full bg-white ring-1 ring-slate-200">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-[#800020] to-[#E11D48] transition-all duration-700"
-                          style={{
-                            width: `${percentage}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-
-                    {/* PROJECT AKTIF */}
-
-                    <div className="mt-4">
-                      <div className="mb-2 flex items-center gap-1.5">
-                        <FolderKanban className="h-3.5 w-3.5 text-[#8B0025]" />
-
-                        <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">
-                          Project Aktif
-                        </span>
-                      </div>
-
-                      {item.activeProjects.length > 0 ? (
-                        <div className="space-y-1.5">
-                          {item.activeProjects.map((projectName) => (
-                            <div
-                              key={projectName}
-                              className="flex items-center gap-2 rounded-xl border border-rose-100 bg-white px-3 py-2"
-                            >
-                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
-
-                              <span className="truncate text-[10px] font-bold text-slate-700">
-                                {projectName}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-[10px] font-semibold text-slate-400">
-                          Tidak sedang bertugas di project aktif.
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </details>
-              );
-            })}
+            {totalTeknisiStandby > 0 && (
+              <p className="border-t border-slate-100 pt-3 text-[10px] font-semibold text-slate-400">
+                {totalTeknisiStandby} teknisi lain standby (belum ditugaskan di
+                project aktif)
+              </p>
+            )}
           </div>
         ) : (
-          <Empty text="Belum ada data produktivitas teknisi." />
+          <Empty text="Belum ada teknisi yang ditugaskan di project aktif." />
         )}
       </SectionCard>
 
@@ -1456,33 +2156,68 @@ export default async function AdminDashboardPage({
 
         <SectionCard
           title="Kendala Terbanyak"
-          description="Kendala yang paling sering dilaporkan teknisi."
+          description="Kendala yang paling sering dilaporkan teknisi, beserta project asalnya."
           icon={<AlertTriangle className="h-5 w-5" />}
         >
           {topIssues.length > 0 ? (
             <div className="space-y-4">
-              {topIssues.map(([label, value]) => (
-                <div key={label}>
-                  <div className="mb-1.5 flex items-center justify-between gap-3">
-                    <span className="line-clamp-1 text-[11px] font-bold text-slate-700">
-                      {label}
-                    </span>
+              <DonutChart
+                data={kendalaDonutData}
+                total={totalKendala}
+                centerLabel="Kendala"
+                size={125}
+              />
 
-                    <span className="text-[10px] font-black text-[#8B0025]">
-                      {value}x
-                    </span>
-                  </div>
-
-                  <div className="h-2 overflow-hidden rounded-full bg-rose-50">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#800020] to-[#E11D48]"
+              <div className="divide-y divide-slate-100 border-t border-slate-100">
+                {topIssues.map((issue) => (
+                  <div
+                    key={issue.label}
+                    className="flex items-start gap-2.5 py-3"
+                  >
+                    <span
+                      className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full"
                       style={{
-                        width: `${(value / maxIssue) * 100}%`,
+                        backgroundColor: issue.projects[0]
+                          ? colorOfProject(issue.projects[0].id)
+                          : OTHER_COLOR,
                       }}
                     />
+
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-bold leading-snug text-slate-800">
+                        {issue.label}
+                      </p>
+
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {issue.projects.slice(0, 2).map((project) => (
+                          <span
+                            key={project.id}
+                            className="max-w-[150px] truncate rounded-md bg-slate-100 px-2 py-0.5 text-[9px] font-semibold text-slate-600"
+                          >
+                            {project.name}
+                          </span>
+                        ))}
+
+                        {issue.projects.length > 2 && (
+                          <span
+                            className="rounded-md bg-slate-100 px-2 py-0.5 text-[9px] font-semibold text-slate-500"
+                            title={issue.projects
+                              .slice(2)
+                              .map((project) => project.name)
+                              .join(", ")}
+                          >
+                            +{issue.projects.length - 2}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <span className="shrink-0 text-[11px] font-black text-[#8B0025]">
+                      {issue.count}x
+                    </span>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           ) : (
             <Empty text="Belum ada data kendala." />
@@ -1493,33 +2228,74 @@ export default async function AdminDashboardPage({
 
         <SectionCard
           title="Barang Kurang"
-          description="Material dengan jumlah kekurangan tertinggi."
+          description="Material dengan jumlah kekurangan tertinggi. Warna menunjukkan project."
           icon={<Boxes className="h-5 w-5" />}
         >
           {topMaterials.length > 0 ? (
             <div className="space-y-4">
-              {topMaterials.map(([label, value]) => (
-                <div key={label}>
-                  <div className="mb-1.5 flex items-center justify-between gap-3">
-                    <span className="line-clamp-1 text-[11px] font-bold text-slate-700">
-                      {label}
-                    </span>
+              {materialLegend.length > 0 && (
+                <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                  {materialLegend.map((item) => (
+                    <span
+                      key={item.label}
+                      className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-500"
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-sm"
+                        style={{ backgroundColor: item.color }}
+                      />
 
-                    <span className="text-[10px] font-black text-blue-600">
-                      {value} pcs
+                      <span className="max-w-[130px] truncate">
+                        {item.label}
+                      </span>
                     </span>
-                  </div>
-
-                  <div className="h-2 overflow-hidden rounded-full bg-blue-50">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-blue-500 to-sky-400"
-                      style={{
-                        width: `${(value / maxMaterial) * 100}%`,
-                      }}
-                    />
-                  </div>
+                  ))}
                 </div>
-              ))}
+              )}
+
+              {topMaterials.map((material) => {
+                const segments = getMaterialSegments(material);
+
+                return (
+                  <div key={material.label}>
+                    <div className="mb-1.5 flex items-start justify-between gap-3">
+                      <span className="text-[11px] font-bold leading-snug text-slate-700">
+                        {material.label}
+                      </span>
+
+                      <span className="shrink-0 text-[10px] font-black text-[#8B0025]">
+                        {material.total} {material.unit}
+                      </span>
+                    </div>
+
+                    <div className="h-2.5 w-full rounded-full bg-rose-50">
+                      <div
+                        className="flex h-full gap-0.5 overflow-hidden rounded-full"
+                        style={{
+                          width: `${Math.max(
+                            (material.total / maxMaterial) * 100,
+                            3,
+                          )}%`,
+                        }}
+                      >
+                        {segments.map((segment) => (
+                          <div
+                            key={segment.id}
+                            title={`${segment.label}: ${segment.quantity} ${material.unit}`}
+                            className="h-full"
+                            style={{
+                              flexGrow: segment.quantity,
+                              flexBasis: 0,
+                              minWidth: 4,
+                              backgroundColor: segment.color,
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           ) : (
             <Empty text="Belum ada data barang kurang." />
