@@ -55,7 +55,7 @@ export default function LoadingScreen({
         <div className="flex h-20 w-20 items-center justify-center rounded-3xl border border-white/20 bg-white/10 p-3 shadow-2xl backdrop-blur-xl animate-bounce">
           {!imgError ? (
             <img
-              src="/logoansell.png"
+              src="/logoansel.png"
               alt="Logo AnsellLapor"
               onError={() => setImgError(true)}
               className="h-full w-full object-contain"
