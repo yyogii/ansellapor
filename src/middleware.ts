@@ -6,9 +6,22 @@ const SECRET_KEY = new TextEncoder().encode(
   process.env.JWT_SECRET || "ansellapor_secret_key_123456",
 );
 
+const PUBLIC_FILE_RE =
+  /\.(?:png|jpe?g|gif|webp|svg|ico|css|js|woff2?|ttf|map)$/i;
+
 export async function middleware(request: NextRequest) {
   const token = request.cookies.get("session")?.value;
-  const { pathname } = request.url ? new URL(request.url) : { pathname: "" };
+  const { pathname } = request.nextUrl;
+
+  const isPublicAsset =
+    pathname.startsWith("/api") ||
+    pathname.startsWith("/_next") ||
+    pathname === "/favicon.ico" ||
+    PUBLIC_FILE_RE.test(pathname);
+
+  if (isPublicAsset) {
+    return NextResponse.next();
+  }
 
   const isLoginRoute = pathname.startsWith("/login");
 
@@ -22,7 +35,7 @@ export async function middleware(request: NextRequest) {
       ).toUpperCase();
       const redirectTarget = userRole === "ADMIN" ? "/admin" : "/dashboard";
       return NextResponse.redirect(new URL(redirectTarget, request.url));
-    } catch (e) {
+    } catch {
       const response = NextResponse.next();
       response.cookies.delete("session");
       return response;
@@ -30,12 +43,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // 2. Proteksi halaman selain /login
-  if (
-    !isLoginRoute &&
-    !pathname.startsWith("/api") &&
-    !pathname.startsWith("/_next") &&
-    pathname !== "/favicon.ico"
-  ) {
+  if (!isLoginRoute) {
     if (!token) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
@@ -43,7 +51,6 @@ export async function middleware(request: NextRequest) {
     try {
       const { payload } = await jwtVerify(token, SECRET_KEY);
 
-      // Normalisasi role ke uppercase agar aman dari perbedaan huruf besar/kecil
       const userRole = (
         typeof payload.role === "string" ? payload.role : ""
       ).toUpperCase();
@@ -53,7 +60,7 @@ export async function middleware(request: NextRequest) {
       }
 
       return NextResponse.next();
-    } catch (error) {
+    } catch {
       const response = NextResponse.redirect(new URL("/login", request.url));
       response.cookies.delete("session");
       return response;
@@ -64,5 +71,7 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: [
+    "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpe?g|gif|webp|svg|ico|css|js|woff2?|ttf|map)$).*)",
+  ],
 };
