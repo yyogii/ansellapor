@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Building2,
   Upload,
@@ -21,7 +22,7 @@ import {
   AlertTriangle,
   X,
 } from "lucide-react";
-import { createProjectAction } from "./actions";
+import { createProjectAction, type CreateProjectFieldError } from "./actions";
 
 interface TeknisiOption {
   id: string;
@@ -81,6 +82,22 @@ const KATEGORI_LABEL_MAP = Object.fromEntries(
   KATEGORI_ITEMS.map((item) => [item.id, item.label]),
 );
 
+function isValidWaClient(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === "chat.whatsapp.com" ||
+      host === "whatsapp.com" ||
+      host === "www.whatsapp.com" ||
+      host === "wa.me"
+    );
+  } catch {
+    return false;
+  }
+}
+
 export default function TambahProjectFormClient({
   teknisiCagesList,
   teknisiVentilasiList,
@@ -89,71 +106,136 @@ export default function TambahProjectFormClient({
   kuantitasOptions,
   initialError,
 }: TambahProjectFormClientProps) {
+  const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [popupError, setPopupError] = useState<string | null>(
     initialError ?? null,
   );
+  const [missingFields, setMissingFields] = useState<CreateProjectFieldError[]>(
+    [],
+  );
   const [missingDates, setMissingDates] = useState<string[]>([]);
 
-  function scrollToMissingDate(ids: string[]) {
-    if (ids.length === 0) return;
-    const firstId = ids[0];
-    const el = document.getElementById(`tanggal_mulai_${firstId}`);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-      el.focus();
+  const missingFieldSet = new Set(missingFields.map((f) => f.field));
+
+  function clearFieldError(fieldName: string) {
+    if (missingFieldSet.has(fieldName)) {
+      setMissingFields((prev) => prev.filter((f) => f.field !== fieldName));
+    }
+  }
+
+  function fieldClass(fieldName: string, extra = "") {
+    const isErr = missingFieldSet.has(fieldName);
+    return `w-full rounded-2xl border px-4 py-3 text-xs sm:text-sm outline-none transition-all font-medium text-gray-900 ${
+      isErr
+        ? "border-rose-500 bg-rose-50/70 ring-2 ring-rose-500/20"
+        : "border-gray-200 bg-gray-50/50 hover:bg-white focus:ring-2 focus:ring-[#800020] focus:border-transparent"
+    } ${extra}`;
+  }
+
+  function scrollToFirstError(
+    fields: CreateProjectFieldError[],
+    dates: string[],
+  ) {
+    const firstField = fields[0]?.field;
+    if (firstField) {
+      const el = formRef.current?.querySelector(
+        `[name="${firstField}"]`,
+      ) as HTMLElement | null;
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.focus();
+        return;
+      }
+    }
+    if (dates.length > 0) {
+      const el = document.getElementById(`tanggal_mulai_${dates[0]}`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.focus();
+      }
     }
   }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = e.currentTarget;
-    const formData = new FormData(form);
+    const formData = new FormData(e.currentTarget);
 
-    // Validasi cepat di client agar kategori tercentang tanpa tanggal mulai langsung ketahuan
+    const reqChecks: { name: string; label: string }[] = [
+      { name: "nama", label: "Nama Project" },
+      { name: "quotationNumber", label: "Nomor Quotation" },
+      { name: "lokasi", label: "Lokasi Project" },
+      { name: "targetSelesai", label: "Target Selesai Global" },
+      { name: "tipe", label: "Tipe Project" },
+      { name: "qty", label: "Kuantitas (Qty)" },
+      { name: "lokasiDetail", label: "Lokasi Detail" },
+      { name: "whatsappGroupUrl", label: "Link Grup WhatsApp Project" },
+      { name: "teknisi_cages", label: "Teknisi Cages" },
+      { name: "teknisi_ventilasi", label: "Teknisi Ventilasi" },
+      { name: "teknisi_electrical", label: "Teknisi Electrical" },
+    ];
+
+    const clientMissingFields: CreateProjectFieldError[] = [];
+    for (const c of reqChecks) {
+      const val = ((formData.get(c.name) as string | null) ?? "").trim();
+      if (!val) {
+        clientMissingFields.push({ field: c.name, label: c.label });
+      }
+    }
+
+    const waVal = (
+      (formData.get("whatsappGroupUrl") as string | null) ?? ""
+    ).trim();
+    if (
+      waVal &&
+      !clientMissingFields.some((f) => f.field === "whatsappGroupUrl") &&
+      !isValidWaClient(waVal)
+    ) {
+      clientMissingFields.push({
+        field: "whatsappGroupUrl",
+        label:
+          "Link Grup WhatsApp Project (format https://chat.whatsapp.com/...)",
+      });
+    }
+
     const checked = formData.getAll("pekerjaan") as string[];
-    const clientMissing = checked.filter((id) => {
-      const val = (
-        (formData.get(`tanggal_mulai_${id}`) as string | null) ?? ""
-      ).trim();
-      return !val;
-    });
+    const clientMissingDates = checked.filter(
+      (id) =>
+        !((formData.get(`tanggal_mulai_${id}`) as string | null) ?? "").trim(),
+    );
 
-    if (clientMissing.length > 0) {
-      setMissingDates(clientMissing);
+    if (clientMissingFields.length > 0 || clientMissingDates.length > 0) {
+      setMissingFields(clientMissingFields);
+      setMissingDates(clientMissingDates);
       setPopupError(
-        "Ada kategori pekerjaan yang dicentang tetapi Mulai Tanggal belum diisi.",
+        clientMissingFields.length > 0
+          ? "Ada kolom wajib yang terlewat belum diisi."
+          : "Ada kategori pekerjaan yang dicentang tetapi Mulai Tanggal belum diisi.",
       );
       return;
     }
 
     setIsSubmitting(true);
+    setMissingFields([]);
     setMissingDates([]);
     setPopupError(null);
 
-    try {
-      const res = await createProjectAction(formData);
-      if (res && !res.ok) {
-        setMissingDates(res.missingDates ?? []);
-        setPopupError(res.error);
-        setIsSubmitting(false);
-      }
-    } catch (err: any) {
-      // redirect() di Next.js melempar NEXT_REDIRECT; biarkan browser pindah halaman
-      if (err?.digest?.includes("NEXT_REDIRECT")) {
-        return;
-      }
-      setPopupError(
-        err?.message || "Gagal menyimpan project. Silakan coba lagi.",
-      );
+    const res = await createProjectAction(formData);
+    if (!res.ok) {
+      setMissingFields(res.missingFields ?? []);
+      setMissingDates(res.missingDates ?? []);
+      setPopupError(res.error);
       setIsSubmitting(false);
+      return;
     }
+
+    router.push(res.redirectTo);
+    router.refresh();
   }
 
   return (
     <>
-      {/* POP-UP PERINGATAN VALIDASI */}
       {popupError && (
         <div
           role="dialog"
@@ -183,42 +265,58 @@ export default function TambahProjectFormClient({
               </button>
             </div>
 
-            {missingDates.length > 0 && (
-              <div className="rounded-2xl bg-rose-50/70 border border-rose-200/80 p-3.5 space-y-1.5">
-                <p className="text-[11px] font-bold text-[#800020]">
-                  Mulai Tanggal terlewat pada:
-                </p>
-                <ul className="list-disc list-inside text-xs text-gray-800 font-medium space-y-0.5">
-                  {missingDates.map((id) => (
-                    <li key={id}>{KATEGORI_LABEL_MAP[id] ?? id}</li>
-                  ))}
-                </ul>
+            {(missingFields.length > 0 || missingDates.length > 0) && (
+              <div className="rounded-2xl bg-rose-50/70 border border-rose-200/80 p-3.5 space-y-2 max-h-52 overflow-y-auto">
+                {missingFields.length > 0 && (
+                  <div className="space-y-1">
+                    <p className="text-[11px] font-bold text-[#800020]">
+                      Kolom wajib terlewat:
+                    </p>
+                    <ul className="list-disc list-inside text-xs text-gray-800 font-medium space-y-0.5">
+                      {missingFields.map((f) => (
+                        <li key={f.field}>{f.label}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {missingDates.length > 0 && (
+                  <div className="space-y-1">
+                    <p className="text-[11px] font-bold text-[#800020]">
+                      Mulai Tanggal terlewat pada:
+                    </p>
+                    <ul className="list-disc list-inside text-xs text-gray-800 font-medium space-y-0.5">
+                      {missingDates.map((id) => (
+                        <li key={id}>{KATEGORI_LABEL_MAP[id] ?? id}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  const targets = [...missingDates];
-                  setPopupError(null);
-                  scrollToMissingDate(targets);
-                }}
-                className="w-full rounded-2xl bg-gradient-to-r from-[#800020] to-[#500010] px-5 py-2.5 text-xs font-bold text-white shadow-md hover:opacity-95 cursor-pointer"
-              >
-                Lengkapi Sekarang
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const f = [...missingFields];
+                const d = [...missingDates];
+                setPopupError(null);
+                scrollToFirstError(f, d);
+              }}
+              className="w-full rounded-2xl bg-gradient-to-r from-[#800020] to-[#500010] px-5 py-2.5 text-xs font-bold text-white shadow-md hover:opacity-95 cursor-pointer"
+            >
+              Lengkapi Sekarang
+            </button>
           </div>
         </div>
       )}
 
       <form
         ref={formRef}
+        noValidate
         onSubmit={handleSubmit}
         className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start"
       >
-        {/* KOLOM KIRI */}
         <div className="lg:col-span-2 space-y-8 bg-white p-6 sm:p-8 rounded-3xl border border-gray-200/80 shadow-xs">
           {/* SECTION 1 */}
           <div className="space-y-5">
@@ -244,9 +342,9 @@ export default function TambahProjectFormClient({
                 <input
                   type="text"
                   name="nama"
-                  required
+                  onChange={() => clearFieldError("nama")}
                   placeholder="Contoh: Kandang Ayam Modern A"
-                  className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-xs sm:text-sm focus:ring-2 focus:ring-[#800020] focus:border-transparent outline-none transition-all placeholder:text-gray-400 bg-gray-50/50 hover:bg-white font-medium text-gray-900"
+                  className={fieldClass("nama")}
                 />
               </div>
 
@@ -258,9 +356,9 @@ export default function TambahProjectFormClient({
                   <input
                     type="text"
                     name="quotationNumber"
-                    required
+                    onChange={() => clearFieldError("quotationNumber")}
                     placeholder="Contoh: QT-2026-001"
-                    className="w-full rounded-2xl border border-gray-200 pl-4 pr-10 py-3 text-xs sm:text-sm focus:ring-2 focus:ring-[#800020] focus:border-transparent outline-none transition-all placeholder:text-gray-400 bg-gray-50/50 hover:bg-white font-medium text-gray-900"
+                    className={fieldClass("quotationNumber", "pr-10")}
                   />
                   <FileText className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
                 </div>
@@ -274,9 +372,9 @@ export default function TambahProjectFormClient({
                   <input
                     type="text"
                     name="lokasi"
-                    required
+                    onChange={() => clearFieldError("lokasi")}
                     placeholder="Contoh: Payakumbuh, Sumatera Barat"
-                    className="w-full rounded-2xl border border-gray-200 pl-4 pr-10 py-3 text-xs sm:text-sm focus:ring-2 focus:ring-[#800020] focus:border-transparent outline-none transition-all placeholder:text-gray-400 bg-gray-50/50 hover:bg-white font-medium text-gray-900"
+                    className={fieldClass("lokasi", "pr-10")}
                   />
                   <MapPin className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
                 </div>
@@ -290,8 +388,8 @@ export default function TambahProjectFormClient({
                 <input
                   type="date"
                   name="targetSelesai"
-                  required
-                  className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-xs sm:text-sm focus:ring-2 focus:ring-[#800020] focus:border-transparent outline-none transition-all text-gray-900 bg-gray-50/50 hover:bg-white font-medium"
+                  onChange={() => clearFieldError("targetSelesai")}
+                  className={fieldClass("targetSelesai")}
                 />
               </div>
 
@@ -301,15 +399,15 @@ export default function TambahProjectFormClient({
                 </label>
                 <select
                   name="tipe"
-                  required
                   defaultValue=""
-                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 hover:bg-white px-4 py-3 text-xs sm:text-sm text-gray-900 font-medium outline-none focus:ring-2 focus:ring-[#800020] transition-all"
+                  onChange={() => clearFieldError("tipe")}
+                  className={fieldClass("tipe")}
                 >
                   <option value="" disabled className="text-gray-400">
                     Pilih tipe project
                   </option>
                   {tipeProjectOptions.map((opt) => (
-                    <option key={opt} value={opt} className="text-gray-900">
+                    <option key={opt} value={opt}>
                       {opt}
                     </option>
                   ))}
@@ -322,15 +420,15 @@ export default function TambahProjectFormClient({
                 </label>
                 <select
                   name="qty"
-                  required
                   defaultValue=""
-                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 hover:bg-white px-4 py-3 text-xs sm:text-sm text-gray-900 font-medium outline-none focus:ring-2 focus:ring-[#800020] transition-all"
+                  onChange={() => clearFieldError("qty")}
+                  className={fieldClass("qty")}
                 >
                   <option value="" disabled className="text-gray-400">
                     Pilih kuantitas
                   </option>
                   {kuantitasOptions.map((opt) => (
-                    <option key={opt} value={opt} className="text-gray-900">
+                    <option key={opt} value={opt}>
                       {opt}
                     </option>
                   ))}
@@ -346,8 +444,9 @@ export default function TambahProjectFormClient({
                 <input
                   type="text"
                   name="lokasiDetail"
+                  onChange={() => clearFieldError("lokasiDetail")}
                   placeholder="Contoh: Jl. Melati No. 12, Kelurahan..."
-                  className="w-full rounded-2xl border border-gray-200 pl-4 pr-10 py-3 text-xs sm:text-sm focus:ring-2 focus:ring-[#800020] focus:border-transparent outline-none transition-all placeholder:text-gray-400 bg-gray-50/50 hover:bg-white font-medium text-gray-900"
+                  className={fieldClass("lokasiDetail", "pr-10")}
                 />
                 <MapPin className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
               </div>
@@ -355,7 +454,8 @@ export default function TambahProjectFormClient({
 
             <div>
               <label className="block text-xs font-bold text-gray-700 mb-2">
-                Keterangan / Catatan Project
+                Keterangan / Catatan Project{" "}
+                <span className="text-gray-400 font-medium">(Opsional)</span>
               </label>
               <textarea
                 name="keterangan"
@@ -368,14 +468,15 @@ export default function TambahProjectFormClient({
             <div>
               <label className="block text-xs font-bold text-gray-700 mb-2">
                 Link Grup WhatsApp Project{" "}
-                <span className="text-gray-400 font-medium">(Opsional)</span>
+                <span className="text-[#800020]">*</span>
               </label>
               <div className="relative">
                 <input
                   type="url"
                   name="whatsappGroupUrl"
+                  onChange={() => clearFieldError("whatsappGroupUrl")}
                   placeholder="https://chat.whatsapp.com/..."
-                  className="w-full rounded-2xl border border-gray-200 pl-4 pr-10 py-3 text-xs sm:text-sm focus:ring-2 focus:ring-[#800020] focus:border-transparent outline-none transition-all placeholder:text-gray-400 bg-gray-50/50 hover:bg-white font-medium text-gray-900"
+                  className={fieldClass("whatsappGroupUrl", "pr-10")}
                 />
                 <MessageSquare className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
               </div>
@@ -444,7 +545,6 @@ export default function TambahProjectFormClient({
                           name={`target_hari_${item.id}`}
                           defaultValue={5}
                           min={1}
-                          placeholder="Cth: 5"
                           className="w-full rounded-xl border border-gray-200 px-3 py-2 text-xs focus:ring-1 focus:ring-[#800020] outline-none bg-gray-50/50 font-medium text-gray-900"
                         />
                       </div>
@@ -501,13 +601,15 @@ export default function TambahProjectFormClient({
                 </label>
                 <select
                   name="teknisi_cages"
-                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 hover:bg-white px-4 py-3 text-xs text-gray-900 font-medium outline-none focus:ring-2 focus:ring-[#800020] transition-all"
+                  defaultValue=""
+                  onChange={() => clearFieldError("teknisi_cages")}
+                  className={fieldClass("teknisi_cages")}
                 >
                   <option value="" className="text-gray-400">
                     Pilih teknisi
                   </option>
                   {teknisiCagesList.map((t) => (
-                    <option key={t.id} value={t.id} className="text-gray-900">
+                    <option key={t.id} value={t.id}>
                       {t.nama}
                     </option>
                   ))}
@@ -520,13 +622,15 @@ export default function TambahProjectFormClient({
                 </label>
                 <select
                   name="teknisi_ventilasi"
-                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 hover:bg-white px-4 py-3 text-xs text-gray-900 font-medium outline-none focus:ring-2 focus:ring-[#800020] transition-all"
+                  defaultValue=""
+                  onChange={() => clearFieldError("teknisi_ventilasi")}
+                  className={fieldClass("teknisi_ventilasi")}
                 >
                   <option value="" className="text-gray-400">
                     Pilih teknisi
                   </option>
                   {teknisiVentilasiList.map((t) => (
-                    <option key={t.id} value={t.id} className="text-gray-900">
+                    <option key={t.id} value={t.id}>
                       {t.nama}
                     </option>
                   ))}
@@ -539,13 +643,15 @@ export default function TambahProjectFormClient({
                 </label>
                 <select
                   name="teknisi_electrical"
-                  className="w-full rounded-2xl border border-gray-200 bg-gray-50/50 hover:bg-white px-4 py-3 text-xs text-gray-900 font-medium outline-none focus:ring-2 focus:ring-[#800020] transition-all"
+                  defaultValue=""
+                  onChange={() => clearFieldError("teknisi_electrical")}
+                  className={fieldClass("teknisi_electrical")}
                 >
                   <option value="" className="text-gray-400">
                     Pilih teknisi
                   </option>
                   {teknisiElectricalList.map((t) => (
-                    <option key={t.id} value={t.id} className="text-gray-900">
+                    <option key={t.id} value={t.id}>
                       {t.nama}
                     </option>
                   ))}
@@ -565,7 +671,7 @@ export default function TambahProjectFormClient({
                   Drawing Project
                 </h2>
                 <p className="text-xs text-gray-400 font-medium mt-0.5">
-                  Upload file drawing project dalam format PDF.
+                  Upload file drawing project dalam format PDF (opsional).
                 </p>
               </div>
             </div>
@@ -595,7 +701,6 @@ export default function TambahProjectFormClient({
             </div>
           </div>
 
-          {/* TOMBOL AKSI MOBILE */}
           <div className="pt-6 border-t border-gray-100 flex items-center justify-end gap-3 lg:hidden">
             <Link
               href="/admin/project"
@@ -625,9 +730,9 @@ export default function TambahProjectFormClient({
               </h3>
             </div>
             <p className="text-xs text-gray-400 leading-relaxed font-medium">
-              Pastikan seluruh kolom wajib bertanda bintang maroon (*) dan
-              target hari/tanggal mulai setiap kategori diisi dengan benar agar
-              dashboard teknisi menampilkan pengingat deadline secara akurat.
+              Semua kolom bertanda bintang merah (*) termasuk Link Grup WA dan
+              tim teknisi wajib diisi. Hanya Keterangan / Catatan Project yang
+              opsional.
             </p>
           </div>
 
@@ -646,8 +751,7 @@ export default function TambahProjectFormClient({
               </div>
               <p className="text-xs text-gray-400 font-medium leading-relaxed">
                 Data project dan target pengerjaan spesifik akan otomatis
-                terhubung ke akun masing-masing teknisi. Link grup WA (jika
-                diisi) akan dipakai tombol kirim laporan harian.
+                terhubung ke akun masing-masing teknisi.
               </p>
             </div>
           </div>
