@@ -35,6 +35,7 @@ function buildRemindersFromData(params: {
   const nowIso = new Date().toISOString();
   const reminders: TeknisiNotificationItem[] = [];
 
+  const projectId = String(activeProject?.id || "project");
   const projectLabel =
     activeProject?.nama ||
     activeProject?.namaProject ||
@@ -54,8 +55,6 @@ function buildRemindersFromData(params: {
     activeProject?.startDate ??
     activeProject?.createdAt;
 
-  // Hitung sisa hari menuju deadline:
-  // Prioritaskan tanggalDeadline/deadline jika ada, atau hitung dari targetHariKerja sejak tanggalMulai
   let sisaHari: number | null = null;
   const deadlineRaw =
     activeProject?.tanggalDeadline ??
@@ -79,7 +78,7 @@ function buildRemindersFromData(params: {
   if (sisaHari !== null) {
     if (sisaHari < 0) {
       reminders.push({
-        id: "reminder-deadline-overdue",
+        id: `reminder-deadline-overdue-${projectId}`,
         title: "Peringatan Deadline Terlewati",
         message: `Tenggat pekerjaan ${projectLabel} sudah melewati batas waktu (${Math.abs(sisaHari)} hari lalu). Segera perbarui progres atau konfirmasi penyelesaian.`,
         badge: "Lewat Tenggat",
@@ -89,7 +88,7 @@ function buildRemindersFromData(params: {
       });
     } else if (sisaHari >= 1 && sisaHari <= 7) {
       reminders.push({
-        id: `reminder-deadline-h-${sisaHari}`,
+        id: `reminder-deadline-h-${sisaHari}-${projectId}`,
         title: `Peringatan Deadline H-${sisaHari}`,
         message: `Sisa waktu pekerjaan ${projectLabel} tinggal ${sisaHari} hari lagi menuju target ${targetHariKerja} hari kerja.`,
         badge: `H-${sisaHari}`,
@@ -97,19 +96,19 @@ function buildRemindersFromData(params: {
         isRead: false,
         createdAt: nowIso,
       });
-    } else if (sisaHari === 7 || (sisaHari > 7 && sisaHari <= 10)) {
+    } else if (sisaHari > 7 && sisaHari <= 10) {
       reminders.push({
-        id: "reminder-deadline-h-7",
+        id: `reminder-deadline-h-7-${projectId}`,
         title: "Peringatan Deadline H-1 Minggu",
         message: `Pekerjaan ${projectLabel} memasuki pekan terakhir (sisa ${sisaHari} hari kerja). Pastikan seluruh tahapan berjalan sesuai target.`,
-        badge: sisaHari === 7 ? "H-1 Minggu" : `H-${sisaHari}`,
+        badge: `H-${sisaHari}`,
         severity: "warning",
         isRead: false,
         createdAt: nowIso,
       });
     } else if (sisaHari >= 11 && sisaHari <= 14) {
       reminders.push({
-        id: "reminder-deadline-h-14",
+        id: `reminder-deadline-h-14-${projectId}`,
         title: "Peringatan Deadline H-2 Minggu",
         message: `Pekerjaan ${projectLabel} tinggal sekitar 2 minggu lagi (sisa ${sisaHari} hari kerja). Siapkan kebutuhan material dan jadwal kerja sejak dini.`,
         badge: sisaHari === 14 ? "H-2 Minggu" : `H-${sisaHari}`,
@@ -120,10 +119,9 @@ function buildRemindersFromData(params: {
     }
   }
 
-  // Pengingat mengisi laporan harian jika hari ini belum ada laporan
   if (!sudahLaporHariIni) {
     reminders.push({
-      id: "reminder-daily-report",
+      id: `reminder-daily-report-${projectId}`,
       title: "Pengingat Laporan Harian",
       message: `Anda belum mengisi laporan harian untuk hari ini pada ${projectLabel}. Silakan lengkapi laporan progres harian Anda.`,
       badge: "Laporan Harian",
@@ -136,61 +134,91 @@ function buildRemindersFromData(params: {
   return reminders;
 }
 
-// Ambil notifikasi pengingat milik user/teknisi yang sedang login
+// Ambil notifikasi pengingat HANYA untuk project yang ditugaskan ke teknisi login
 export async function getMyNotifications(): Promise<TeknisiNotificationItem[]> {
   try {
     const session = await getSession().catch(() => null);
     const sessionData = (session || {}) as any;
     const userId =
       sessionData.id || sessionData.userId || sessionData.sub || undefined;
+    const role = String(sessionData.role || "").toUpperCase();
+
+    if (!userId) return [];
 
     const dbAny = db as any;
+    let assignedProjects: any[] = [];
 
-    const activeProject = dbAny.project?.findFirst
-      ? await dbAny.project.findFirst({
-          orderBy: { createdAt: "desc" },
-        })
-      : null;
-
-    let sudahLaporHariIni = false;
-    if (dbAny.laporanHarian?.findFirst) {
-      const now = new Date();
-      const startOfDay = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-        0,
-        0,
-        0,
-      );
-      const endOfDay = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-        23,
-        59,
-        59,
-      );
-
-      const reportToday = await dbAny.laporanHarian.findFirst({
+    if (dbAny.project?.findMany) {
+      assignedProjects = await dbAny.project.findMany({
         where: {
-          createdAt: {
-            gte: startOfDay,
-            lte: endOfDay,
-          },
-          ...(userId ? { teknisiId: userId } : {}),
+          status: { not: "Selesai" },
+          ...(role === "ADMIN"
+            ? {}
+            : {
+                teknisiList: {
+                  some: { teknisiId: userId },
+                },
+              }),
         },
+        orderBy: { createdAt: "desc" },
       });
-      sudahLaporHariIni = Boolean(reportToday);
     }
 
-    const dynamicReminders = buildRemindersFromData({
-      activeProject,
-      sudahLaporHariIni,
-    });
+    const now = new Date();
+    const startOfDay = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      0,
+      0,
+      0,
+    );
+    const endOfDay = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      23,
+      59,
+      59,
+    );
 
-    // Jika tabel db.notification memang dipakai dan punya record untuk userId, ikut sertakan
-    if (userId && dbAny.notification?.findMany) {
+    const dynamicReminders: TeknisiNotificationItem[] = [];
+
+    for (const project of assignedProjects) {
+      let sudahLaporHariIni = false;
+      if (dbAny.laporanHarian?.findFirst) {
+        const reportToday = await dbAny.laporanHarian.findFirst({
+          where: {
+            projectId: project.id,
+            teknisiId: userId,
+            OR: [
+              {
+                tanggalLaporan: {
+                  gte: startOfDay,
+                  lte: endOfDay,
+                },
+              },
+              {
+                createdAt: {
+                  gte: startOfDay,
+                  lte: endOfDay,
+                },
+              },
+            ],
+          },
+        });
+        sudahLaporHariIni = Boolean(reportToday);
+      }
+
+      dynamicReminders.push(
+        ...buildRemindersFromData({
+          activeProject: project,
+          sudahLaporHariIni,
+        }),
+      );
+    }
+
+    if (dbAny.notification?.findMany) {
       const savedDbNotifs = await dbAny.notification.findMany({
         where: { userId },
         orderBy: { createdAt: "desc" },
@@ -215,14 +243,13 @@ export async function getMyNotifications(): Promise<TeknisiNotificationItem[]> {
       return [...dynamicReminders, ...mappedSaved].slice(0, 15);
     }
 
-    return dynamicReminders;
+    return dynamicReminders.slice(0, 15);
   } catch (error) {
     console.error("Gagal mengambil notifikasi:", error);
     return [];
   }
 }
 
-// Tandai sebuah notifikasi (atau semua) sebagai sudah dibaca jika ada di db.notification
 export async function markNotificationAsRead(notificationId?: string) {
   try {
     const session = await getSession().catch(() => null);
