@@ -39,8 +39,8 @@ export async function submitLaporanHarian(
       };
     }
 
-    const projectId = formData.get("projectId") as string;
-    const tanggal = formData.get("tanggal") as string;
+    const projectId = (formData.get("projectId") as string)?.trim();
+    const tanggal = (formData.get("tanggal") as string)?.trim();
 
     const jamKerjaInput = formData.get("jamKerja");
     const jamKerja = jamKerjaInput ? parseFloat(jamKerjaInput as string) : 8.0;
@@ -52,7 +52,7 @@ export async function submitLaporanHarian(
 
     const laporanKendala = (formData.get("kendala") as string) || null;
     const catatanHarian = (formData.get("catatanHarian") as string) || null;
-    const pekerjaanIds = formData.getAll("pekerjaanIds") as string[];
+    const rawPekerjaanIds = formData.getAll("pekerjaanIds") as string[];
 
     if (!projectId || !tanggal) {
       return {
@@ -61,13 +61,22 @@ export async function submitLaporanHarian(
       };
     }
 
+    const tanggalLaporanDate = new Date(tanggal);
+    if (Number.isNaN(tanggalLaporanDate.getTime())) {
+      return {
+        success: false,
+        error: "Format Tanggal Laporan tidak valid!",
+      };
+    }
+
     // --- VALIDASI TANGGAL GANDA ---
     const existingReport = await db.laporanHarian.findFirst({
       where: {
         projectId,
         teknisiId: userId,
-        tanggalLaporan: new Date(tanggal),
+        tanggalLaporan: tanggalLaporanDate,
       },
+      select: { id: true },
     });
 
     if (existingReport) {
@@ -75,6 +84,47 @@ export async function submitLaporanHarian(
         success: false,
         error: "Anda telah Mengirim Laporan untuk Hari ini",
       };
+    }
+
+    // --- SIAPKAN DETAIL PEKERJAAN DI LUAR TRANSAKSI ---
+    const uniquePekerjaanIds = Array.from(
+      new Set(rawPekerjaanIds.map((id) => id?.trim()).filter(Boolean)),
+    );
+
+    let detailRows: {
+      masterPekerjaanId: string;
+      isCompleted: boolean;
+    }[] = [];
+
+    if (uniquePekerjaanIds.length > 0) {
+      const validMasterItems = await db.masterPekerjaanProject.findMany({
+        where: {
+          projectId,
+          id: { in: uniquePekerjaanIds },
+        },
+        select: { id: true },
+      });
+
+      const validIdSet = new Set(validMasterItems.map((item) => item.id));
+      const invalidIds = uniquePekerjaanIds.filter((id) => !validIdSet.has(id));
+
+      if (invalidIds.length > 0) {
+        return {
+          success: false,
+          error: "Terdapat item pekerjaan yang tidak sesuai dengan project.",
+        };
+      }
+
+      detailRows = uniquePekerjaanIds.map((masterPekerjaanId) => {
+        const statusPilihan =
+          (formData.get(`status_${masterPekerjaanId}`) as string) ||
+          "SEDANG_DIKERJAKAN";
+
+        return {
+          masterPekerjaanId,
+          isCompleted: statusPilihan === "SELESAI",
+        };
+      });
     }
 
     // --- PROSES UPLOAD MULTI-FOTO CLOUDINARY ---
@@ -131,42 +181,35 @@ export async function submitLaporanHarian(
     const fotoDokumentasi =
       uploadedUrls.length > 0 ? uploadedUrls.join(",") : null;
 
-    // --- TRANSAKSI DATABASE ---
-    await db.$transaction(async (tx) => {
-      const laporanBaru = await tx.laporanHarian.create({
-        data: {
-          projectId,
-          teknisiId: userId,
-          tanggalLaporan: new Date(tanggal),
-          jamKerja: isNaN(jamKerja) ? 8.0 : jamKerja,
-          jumlahTenagaBantu: isNaN(jumlahTenagaBantu) ? 0 : jumlahTenagaBantu,
-          laporanKendala,
-          catatanHarian,
-          fotoDokumentasi,
-        },
-      });
-
-      if (pekerjaanIds && pekerjaanIds.length > 0) {
-        for (const masterPekerjaanId of pekerjaanIds) {
-          const statusPilihan =
-            (formData.get(`status_${masterPekerjaanId}`) as string) ||
-            "SEDANG_DIKERJAKAN";
-
-          const isSelesai = statusPilihan === "SELESAI";
-
-          await tx.detailLaporanPekerjaan.create({
-            data: {
-              laporanHarianId: laporanBaru.id,
-              masterPekerjaanId,
-              isCompleted: isSelesai,
-            },
-          });
-        }
-      }
+    // --- SIMPAN LAPORAN + BATCH DETAIL (TANPA LOOP N+1 DI DALAM TX) ---
+    const laporanBaru = await db.laporanHarian.create({
+      data: {
+        projectId,
+        teknisiId: userId,
+        tanggalLaporan: tanggalLaporanDate,
+        jamKerja: Number.isNaN(jamKerja) ? 8.0 : jamKerja,
+        jumlahTenagaBantu: Number.isNaN(jumlahTenagaBantu)
+          ? 0
+          : jumlahTenagaBantu,
+        laporanKendala,
+        catatanHarian,
+        fotoDokumentasi,
+        ...(detailRows.length > 0
+          ? {
+              detailPekerjaan: {
+                createMany: {
+                  data: detailRows,
+                  skipDuplicates: true,
+                },
+              },
+            }
+          : {}),
+      },
+      select: { id: true },
     });
 
-    // --- AMBIL INFO PROJECT & USER UNTUK TEMPLATE WA ---
-    const [projectInfo, currentUser] = await Promise.all([
+    // --- AMBIL INFO PROJECT, USER & DETAIL UNTUK TEMPLATE WA ---
+    const [projectInfo, currentUser, submittedDetails] = await Promise.all([
       db.project.findUnique({
         where: { id: projectId },
         select: { nama: true, whatsappGroupUrl: true },
@@ -175,18 +218,11 @@ export async function submitLaporanHarian(
         where: { id: userId },
         select: { nama: true, divisi: true },
       }),
+      db.detailLaporanPekerjaan.findMany({
+        where: { laporanHarianId: laporanBaru.id },
+        include: { masterPekerjaan: true },
+      }),
     ]);
-
-    const submittedDetails = await db.detailLaporanPekerjaan.findMany({
-      where: {
-        laporanHarian: {
-          projectId,
-          teknisiId: userId,
-          tanggalLaporan: new Date(tanggal),
-        },
-      },
-      include: { masterPekerjaan: true },
-    });
 
     const pekerjaanList = submittedDetails
       .map((d) => {
@@ -209,17 +245,20 @@ export async function submitLaporanHarian(
       if (completedInThisReport.length > 0 && currentUser?.divisi) {
         const divisiTeknisi = currentUser.divisi;
 
-        const allDivisiTasks = await db.masterPekerjaanProject.findMany({
-          where: { projectId, kategori: divisiTeknisi as any },
-        });
-
-        const allCompletedReportsForDivisi =
-          await db.detailLaporanPekerjaan.findMany({
-            where: {
-              isCompleted: true,
-              masterPekerjaan: { projectId, kategori: divisiTeknisi as any },
-            },
-          });
+        const [allDivisiTasks, allCompletedReportsForDivisi] =
+          await Promise.all([
+            db.masterPekerjaanProject.findMany({
+              where: { projectId, kategori: divisiTeknisi as any },
+              select: { id: true },
+            }),
+            db.detailLaporanPekerjaan.findMany({
+              where: {
+                isCompleted: true,
+                masterPekerjaan: { projectId, kategori: divisiTeknisi as any },
+              },
+              select: { masterPekerjaanId: true },
+            }),
+          ]);
 
         const completedDivisiIds = new Set(
           allCompletedReportsForDivisi.map((d) => d.masterPekerjaanId),
@@ -237,17 +276,19 @@ export async function submitLaporanHarian(
         }
       }
 
-      const allProjectTasks = await db.masterPekerjaanProject.findMany({
-        where: { projectId },
-      });
-
-      const allCompletedProjectDetails =
-        await db.detailLaporanPekerjaan.findMany({
+      const [allProjectTasks, allCompletedProjectDetails] = await Promise.all([
+        db.masterPekerjaanProject.findMany({
+          where: { projectId },
+          select: { id: true },
+        }),
+        db.detailLaporanPekerjaan.findMany({
           where: {
             isCompleted: true,
             masterPekerjaan: { projectId },
           },
-        });
+          select: { masterPekerjaanId: true },
+        }),
+      ]);
 
       const completedProjectTaskIds = new Set(
         allCompletedProjectDetails.map((d) => d.masterPekerjaanId),
@@ -279,7 +320,9 @@ export async function submitLaporanHarian(
       waPayload: {
         divisi: currentUser?.divisi ? String(currentUser.divisi) : null,
         tanggalLaporan: tanggal,
-        jumlahTenagaBantu: isNaN(jumlahTenagaBantu) ? 0 : jumlahTenagaBantu,
+        jumlahTenagaBantu: Number.isNaN(jumlahTenagaBantu)
+          ? 0
+          : jumlahTenagaBantu,
         pekerjaan: pekerjaanList,
       },
     };
