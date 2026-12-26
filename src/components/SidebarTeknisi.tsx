@@ -80,7 +80,7 @@ export default function SidebarTeknisi({ session }: { session: any }) {
             <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#A50032]/40 bg-[#52001B]">
               <div className="flex h-[32px] w-[32px] items-center justify-center overflow-hidden rounded-[10px] bg-[#070B17] border border-white/[0.06]">
                 <img
-                  src="/logoansell.png"
+                  src="/logoansel.png"
                   alt="ANSELLAPOR"
                   className="h-full w-full object-contain p-1"
                 />
