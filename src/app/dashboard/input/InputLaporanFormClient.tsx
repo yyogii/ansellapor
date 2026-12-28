@@ -15,6 +15,8 @@ import {
   Copy,
   Check,
   ExternalLink,
+  Share2,
+  Image as ImageIcon,
 } from "lucide-react";
 
 interface InputLaporanFormClientProps {
@@ -27,6 +29,97 @@ interface InputLaporanFormClientProps {
   divisiName: string;
 }
 
+const MAX_PHOTOS_PER_REPORT = 8;
+const MAX_DIMENSION = 1920;
+const JPEG_QUALITY = 0.8;
+
+async function compressImageFile(file: File): Promise<File> {
+  if (!file.type.startsWith("image/")) return file;
+  if (file.type === "image/gif" || file.type === "image/svg+xml") return file;
+
+  // Jika file sudah <= 900 KB, tidak perlu dikompres ulang agar tidak turun kualitas
+  if (file.size <= 900 * 1024) return file;
+
+  try {
+    let source: CanvasImageSource;
+    let width = 0;
+    let height = 0;
+    let bitmap: ImageBitmap | null = null;
+
+    if (typeof createImageBitmap === "function") {
+      try {
+        bitmap = await createImageBitmap(file, {
+          imageOrientation: "from-image",
+        } as ImageBitmapOptions);
+      } catch {
+        bitmap = await createImageBitmap(file);
+      }
+      source = bitmap;
+      width = bitmap.width;
+      height = bitmap.height;
+    } else {
+      const objectUrl = URL.createObjectURL(file);
+      try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = reject;
+          el.src = objectUrl;
+        });
+        source = img;
+        width = img.naturalWidth || img.width;
+        height = img.naturalHeight || img.height;
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    }
+
+    if (!width || !height) {
+      bitmap?.close();
+      return file;
+    }
+
+    const longestSide = Math.max(width, height);
+    const scale = longestSide > MAX_DIMENSION ? MAX_DIMENSION / longestSide : 1;
+
+    const targetWidth = Math.max(1, Math.round(width * scale));
+    const targetHeight = Math.max(1, Math.round(height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      bitmap?.close();
+      return file;
+    }
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(source, 0, 0, targetWidth, targetHeight);
+    bitmap?.close();
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", JPEG_QUALITY),
+    );
+
+    if (!blob) return file;
+
+    // Jika hasil kompresi justru lebih besar dari aslinya, pakai file asli
+    if (blob.size >= file.size) return file;
+
+    const baseName = file.name.replace(/\.[^/.]+$/, "") || "dokumentasi";
+    return new File([blob], `${baseName}.jpg`, {
+      type: "image/jpeg",
+      lastModified: Date.now(),
+    });
+  } catch {
+    // Fallback aman: tetap kirim file asli jika canvas gagal di browser tertentu
+    return file;
+  }
+}
+
 export default function InputLaporanFormClient({
   selectedProjectId,
   formattedDefaultDate,
@@ -37,10 +130,13 @@ export default function InputLaporanFormClient({
   divisiName,
 }: InputLaporanFormClientProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [statusLabel, setStatusLabel] = useState("Mengirim Laporan...");
+  const [selectedPhotoCount, setSelectedPhotoCount] = useState(0);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [waData, setWaData] = useState<SubmitLaporanWaData | null>(null);
   const [copiedWa, setCopiedWa] = useState(false);
+  const [sharingPhotos, setSharingPhotos] = useState(false);
 
   const waTemplateText = useMemo(() => {
     if (!waData) return "";
@@ -52,14 +148,17 @@ export default function InputLaporanFormClient({
     });
   }, [waData, divisiName]);
 
-  async function handleCopyAndOpenWa() {
-    if (!waTemplateText) return;
+  const uploadedFotoUrls = useMemo(() => {
+    const raw = waData?.fotoUrls ?? [];
+    return raw.map((u) => u.trim()).filter(Boolean);
+  }, [waData]);
 
+  async function copyTextToClipboard(text: string) {
     try {
-      await navigator.clipboard.writeText(waTemplateText);
+      await navigator.clipboard.writeText(text);
     } catch {
       const textarea = document.createElement("textarea");
-      textarea.value = waTemplateText;
+      textarea.value = text;
       textarea.style.position = "fixed";
       textarea.style.opacity = "0";
       document.body.appendChild(textarea);
@@ -67,6 +166,19 @@ export default function InputLaporanFormClient({
       document.execCommand("copy");
       document.body.removeChild(textarea);
     }
+  }
+
+  async function handleCopyAndOpenWa() {
+    if (!waTemplateText) return;
+
+    const textWithLinks =
+      uploadedFotoUrls.length > 0
+        ? `${waTemplateText}\n\nDokumentasi Foto:\n${uploadedFotoUrls
+            .map((url, i) => `${i + 1}. ${url}`)
+            .join("\n")}`
+        : waTemplateText;
+
+    await copyTextToClipboard(textWithLinks);
 
     setCopiedWa(true);
     setTimeout(() => setCopiedWa(false), 2500);
@@ -76,13 +188,78 @@ export default function InputLaporanFormClient({
     }
   }
 
+  async function handleSharePhotosNative() {
+    if (uploadedFotoUrls.length === 0) return;
+    if (typeof navigator === "undefined" || !("share" in navigator)) return;
+
+    setSharingPhotos(true);
+    try {
+      const files: File[] = [];
+      for (let i = 0; i < uploadedFotoUrls.length; i++) {
+        const res = await fetch(uploadedFotoUrls[i]);
+        const blob = await res.blob();
+        const ext = blob.type.includes("png") ? "png" : "jpg";
+        files.push(
+          new File([blob], `dokumentasi-${i + 1}.${ext}`, {
+            type: blob.type || "image/jpeg",
+          }),
+        );
+      }
+
+      const canShareFiles =
+        typeof navigator.canShare === "function" &&
+        navigator.canShare({ files });
+
+      if (canShareFiles) {
+        await navigator.share({
+          title: `Laporan ${waData?.projectNama ?? "Project"}`,
+          text: waTemplateText || undefined,
+          files,
+        });
+      }
+    } catch {
+      // Abaikan jika user membatalkan share sheet
+    } finally {
+      setSharingPhotos(false);
+    }
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsSubmitting(true);
+    setStatusLabel("Menyiapkan laporan...");
     setErrorMessage("");
     setCopiedWa(false);
 
-    const formData = new FormData(event.currentTarget);
+    const formEl = event.currentTarget;
+    const formData = new FormData(formEl);
+
+    const rawFotos = (formData.getAll("fotoDokumentasi") as File[]).filter(
+      (f) => f && typeof f.size === "number" && f.size > 0,
+    );
+
+    if (rawFotos.length > MAX_PHOTOS_PER_REPORT) {
+      setIsSubmitting(false);
+      setErrorMessage(
+        `Maksimal ${MAX_PHOTOS_PER_REPORT} foto per laporan. Silakan kurangi jumlah lampiran.`,
+      );
+      return;
+    }
+
+    if (rawFotos.length > 0) {
+      setStatusLabel(`Mengompres ${rawFotos.length} foto...`);
+      formData.delete("fotoDokumentasi");
+
+      const compressedFiles = await Promise.all(
+        rawFotos.map((file) => compressImageFile(file)),
+      );
+
+      for (const file of compressedFiles) {
+        formData.append("fotoDokumentasi", file, file.name);
+      }
+    }
+
+    setStatusLabel("Mengirim Laporan...");
     const result = await submitLaporanHarian(formData);
 
     setIsSubmitting(false);
@@ -91,6 +268,7 @@ export default function InputLaporanFormClient({
       setWaData({
         whatsappGroupUrl: result.whatsappGroupUrl ?? null,
         projectNama: result.projectNama ?? "Project",
+        fotoUrls: result.fotoUrls ?? [],
         waPayload: result.waPayload ?? {
           divisi: divisiName,
           tanggalLaporan:
@@ -105,6 +283,11 @@ export default function InputLaporanFormClient({
       setErrorMessage(result.error || "Terjadi kesalahan saat menyimpan.");
     }
   }
+
+  const canUseNativeFileShare =
+    typeof navigator !== "undefined" &&
+    "share" in navigator &&
+    uploadedFotoUrls.length > 0;
 
   return (
     <>
@@ -150,6 +333,33 @@ export default function InputLaporanFormClient({
               </div>
             )}
 
+            {/* DAFTAR FOTO TERUPLOAD */}
+            {uploadedFotoUrls.length > 0 && (
+              <div className="mt-4 text-left space-y-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-gray-600 flex items-center gap-1.5">
+                  <ImageIcon className="w-3.5 h-3.5 text-[#800020]" />
+                  Dokumentasi Terupload ({uploadedFotoUrls.length} foto)
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  {uploadedFotoUrls.map((url, idx) => (
+                    <a
+                      key={`${url}-${idx}`}
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block rounded-xl overflow-hidden border border-gray-200 aspect-square bg-gray-100 hover:opacity-90 transition"
+                    >
+                      <img
+                        src={url}
+                        alt={`Dokumentasi ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="mt-5 space-y-2.5">
               <button
                 type="button"
@@ -165,12 +375,28 @@ export default function InputLaporanFormClient({
                 )}
                 <span>
                   {copiedWa
-                    ? "Template Tersalin!"
+                    ? "Template & Link Tersalin!"
                     : waData?.whatsappGroupUrl
                       ? "Salin Template & Buka Grup WA"
                       : "Salin Template WA"}
                 </span>
               </button>
+
+              {canUseNativeFileShare && (
+                <button
+                  type="button"
+                  disabled={sharingPhotos}
+                  onClick={handleSharePhotosNative}
+                  className="w-full bg-white hover:bg-gray-50 text-gray-800 border border-gray-200 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider transition active:scale-95 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <Share2 className="w-4 h-4 text-emerald-700" />
+                  <span>
+                    {sharingPhotos
+                      ? "Menyiapkan Foto..."
+                      : "Share Foto (HP / Browser)"}
+                  </span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -400,7 +626,7 @@ export default function InputLaporanFormClient({
               Lapangan (Hari Ini)
             </h2>
             <span className="text-[10px] font-bold bg-gray-100 text-gray-500 px-2.5 py-0.5 rounded-full">
-              Opsional
+              Opsional · Maks {MAX_PHOTOS_PER_REPORT} foto
             </span>
           </div>
 
@@ -410,8 +636,16 @@ export default function InputLaporanFormClient({
               name="fotoDokumentasi"
               accept="image/*"
               multiple
+              onChange={(e) =>
+                setSelectedPhotoCount(e.target.files?.length ?? 0)
+              }
               className="w-full text-xs text-gray-500 file:mr-4 file:py-2.5 file:px-5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#800020]/10 file:text-[#800020] hover:file:bg-[#800020]/20 cursor-pointer"
             />
+            <p className="mt-2.5 text-[11px] text-gray-400">
+              {selectedPhotoCount > 0
+                ? `${selectedPhotoCount} foto dipilih — otomatis dikompres (maks ${MAX_DIMENSION}px, kualitas 80%) saat kirim.`
+                : `Foto otomatis dikompres (maks ${MAX_DIMENSION}px, kualitas 80%) agar tetap tajam & cepat terupload.`}
+            </p>
           </div>
         </div>
 
@@ -422,9 +656,7 @@ export default function InputLaporanFormClient({
             disabled={isSubmitting}
             className="w-full sm:w-auto bg-[#800020] hover:bg-[#6a001b] text-white px-10 py-4 rounded-2xl font-bold text-sm shadow-xl shadow-[#800020]/25 transition-all transform hover:-translate-y-0.5 active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50"
           >
-            <span>
-              {isSubmitting ? "Mengirim Laporan..." : "Kirim Laporan Harian"}
-            </span>
+            <span>{isSubmitting ? statusLabel : "Kirim Laporan Harian"}</span>
           </button>
         </div>
       </form>

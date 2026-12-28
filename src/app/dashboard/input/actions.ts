@@ -8,6 +8,7 @@ import { notifyAllAdmins } from "@/lib/notification";
 export interface SubmitLaporanWaData {
   whatsappGroupUrl: string | null;
   projectNama: string;
+  fotoUrls?: string[];
   waPayload: {
     divisi: string | null;
     tanggalLaporan: string;
@@ -19,6 +20,28 @@ export interface SubmitLaporanWaData {
 export type SubmitLaporanResult =
   | ({ success: true } & SubmitLaporanWaData)
   | { success: false; error: string };
+
+async function runWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let nextIndex = 0;
+
+  async function runner() {
+    while (nextIndex < items.length) {
+      const currentIndex = nextIndex++;
+      results[currentIndex] = await worker(items[currentIndex], currentIndex);
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(limit, items.length) }, () =>
+    runner(),
+  );
+  await Promise.all(workers);
+  return results;
+}
 
 export async function submitLaporanHarian(
   formData: FormData,
@@ -128,60 +151,72 @@ export async function submitLaporanHarian(
     }
 
     // --- PROSES UPLOAD MULTI-FOTO CLOUDINARY ---
-    const rawFotos = formData.getAll("fotoDokumentasi") as File[];
-    const uploadedUrls: string[] = [];
+    const rawFotos = (formData.getAll("fotoDokumentasi") as File[]).filter(
+      (f) => f && typeof f.size === "number" && f.size > 0,
+    );
 
-    const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
     const uploadPreset =
-      process.env.CLOUDINARY_UPLOAD_PRESET ||
-      process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET ||
+      process.env.CLOUDINARY_UPLOAD_PRESET?.trim() ||
+      process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET?.trim() ||
       "laporan_foto";
 
-    for (const rawFoto of rawFotos) {
-      if (rawFoto && rawFoto.size > 0) {
-        if (!rawFoto.type.startsWith("image/")) {
+    let uploadedUrls: string[] = [];
+
+    if (rawFotos.length > 0) {
+      if (!cloudName) {
+        return {
+          success: false,
+          error:
+            "Konfigurasi Cloudinary (CLOUDINARY_CLOUD_NAME) belum diatur di server.",
+        };
+      }
+
+      for (const foto of rawFotos) {
+        if (!foto.type || !foto.type.startsWith("image/")) {
           return {
             success: false,
-            error: "File dokumentasi harus berupa gambar!",
+            error: `File "${foto.name || "dokumentasi"}" harus berupa gambar!`,
           };
         }
-
-        const arrayBuffer = await rawFoto.arrayBuffer();
-        const buffer = Buffer.from(arrayBuffer);
-        const fileBase64 = `data:${rawFoto.type};base64,${buffer.toString("base64")}`;
-
-        if (cloudName) {
-          const dataUpload = new FormData();
-          dataUpload.append("file", fileBase64);
-          dataUpload.append("upload_preset", uploadPreset);
-
-          const uploadResponse = await fetch(
-            `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-            {
-              method: "POST",
-              body: dataUpload,
-            },
-          );
-
-          const uploadResult = await uploadResponse.json();
-          if (uploadResponse.ok && uploadResult.secure_url) {
-            uploadedUrls.push(uploadResult.secure_url);
-          } else {
-            return {
-              success: false,
-              error:
-                uploadResult.error?.message ||
-                "Gagal mengunggah foto ke Cloudinary.",
-            };
-          }
-        }
       }
+
+      uploadedUrls = await runWithConcurrency(rawFotos, 3, async (foto) => {
+        const normalizedMime =
+          foto.type === "image/jpg" ? "image/jpeg" : foto.type;
+        const arrayBuffer = await foto.arrayBuffer();
+        const buffer = Buffer.from(arrayBuffer);
+        const fileBase64 = `data:${normalizedMime};base64,${buffer.toString("base64")}`;
+
+        const dataUpload = new FormData();
+        dataUpload.append("file", fileBase64);
+        dataUpload.append("upload_preset", uploadPreset);
+        dataUpload.append("folder", "laporan_foto");
+
+        const uploadResponse = await fetch(
+          `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+          {
+            method: "POST",
+            body: dataUpload,
+          },
+        );
+
+        const uploadResult = await uploadResponse.json();
+        if (!uploadResponse.ok || !uploadResult.secure_url) {
+          throw new Error(
+            uploadResult.error?.message ||
+              `Gagal mengunggah foto "${foto.name || "dokumentasi"}" ke Cloudinary.`,
+          );
+        }
+
+        return String(uploadResult.secure_url);
+      });
     }
 
     const fotoDokumentasi =
       uploadedUrls.length > 0 ? uploadedUrls.join(",") : null;
 
-    // --- SIMPAN LAPORAN + BATCH DETAIL (TANPA LOOP N+1 DI DALAM TX) ---
+    // --- SIMPAN LAPORAN + BATCH DETAIL ---
     const laporanBaru = await db.laporanHarian.create({
       data: {
         projectId,
@@ -317,6 +352,7 @@ export async function submitLaporanHarian(
     const waData: SubmitLaporanWaData = {
       whatsappGroupUrl: projectInfo?.whatsappGroupUrl ?? null,
       projectNama: projectInfo?.nama || "Project",
+      fotoUrls: uploadedUrls,
       waPayload: {
         divisi: currentUser?.divisi ? String(currentUser.divisi) : null,
         tanggalLaporan: tanggal,
