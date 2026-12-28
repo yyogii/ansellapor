@@ -2,9 +2,7 @@ import { db } from "@/lib/db";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import {
-  Building2,
   ArrowLeft,
-  MapPin,
   Calendar,
   FileText,
   Users,
@@ -19,9 +17,12 @@ import {
   Wind,
   ChevronDown,
   TrendingUp,
-  CheckCircle,
   Pencil,
 } from "lucide-react";
+import {
+  LocationMapCard,
+  TargetDeadlineChartCard,
+} from "./ProjectInteractiveWidgets";
 
 interface PageProps {
   params: Promise<{
@@ -81,29 +82,29 @@ export default async function DetailProjectPage({ params }: PageProps) {
     b.localeCompare(a),
   );
 
-  const panelProgressMap: Record<string, number> = {};
+  const divisionProgressMap: Record<string, number> = {};
 
-  divisions.forEach((panelName) => {
-    const panelMasterPekerjaan = project.masterPekerjaan.filter((mp) =>
-      mp.kategori?.toLowerCase().includes(panelName.toLowerCase()),
+  divisions.forEach((divName) => {
+    const divMasterPekerjaan = project.masterPekerjaan.filter((mp) =>
+      mp.kategori?.toLowerCase().includes(divName.toLowerCase()),
     );
-    const totalMasterCount = panelMasterPekerjaan.length;
+    const totalMasterCount = divMasterPekerjaan.length;
 
     if (totalMasterCount === 0) {
-      panelProgressMap[panelName] = 0;
+      divisionProgressMap[divName] = 0;
       return;
     }
 
-    const panelReports = project.laporanHarian.filter((lap) => {
+    const divReports = project.laporanHarian.filter((lap) => {
       const techAssignment = project.teknisiList.find(
         (t) => t.teknisiId === lap.teknisiId,
       );
       const divisiTech = techAssignment?.divisi || "";
-      return divisiTech.toLowerCase().includes(panelName.toLowerCase());
+      return divisiTech.toLowerCase().includes(divName.toLowerCase());
     });
 
     const completedTaskIds = new Set<string>();
-    panelReports.forEach((lap) => {
+    divReports.forEach((lap) => {
       lap.detailPekerjaan.forEach((det) => {
         if (det.isCompleted) {
           completedTaskIds.add(det.masterPekerjaanId);
@@ -114,15 +115,28 @@ export default async function DetailProjectPage({ params }: PageProps) {
     const percent = Math.round(
       (completedTaskIds.size / totalMasterCount) * 100,
     );
-    panelProgressMap[panelName] = Math.min(percent, 100);
+    divisionProgressMap[divName] = Math.min(percent, 100);
   });
 
   const totalAccumulatedProgress = Math.round(
-    (panelProgressMap["Electrical"] +
-      panelProgressMap["Cages"] +
-      panelProgressMap["Ventilasi"]) /
+    (divisionProgressMap["Electrical"] +
+      divisionProgressMap["Cages"] +
+      divisionProgressMap["Ventilasi"]) /
       3,
   );
+
+  const startDateIso =
+    project.laporanHarian.length > 0
+      ? new Date(project.laporanHarian[0].tanggalLaporan).toISOString()
+      : new Date().toISOString();
+
+  const latestReportIso =
+    project.laporanHarian.length > 0
+      ? new Date(
+          project.laporanHarian[project.laporanHarian.length - 1]
+            .tanggalLaporan,
+        ).toISOString()
+      : null;
 
   return (
     <div className="p-6 md:p-10 space-y-8 bg-gray-50 min-h-screen text-gray-800 selection:bg-[#800020] selection:text-white">
@@ -174,7 +188,7 @@ export default async function DetailProjectPage({ params }: PageProps) {
         </div>
       </div>
 
-      {/* AKUMULASI PANEL PROGRESS */}
+      {/* AKUMULASI PROGRESS */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 bg-white p-6 rounded-3xl border border-gray-200/80 shadow-md">
         <div className="flex items-center gap-4 p-4 rounded-2xl bg-rose-50/50 border border-rose-100">
           <div className="p-3 bg-[#800020] text-white rounded-2xl shadow-sm">
@@ -191,7 +205,7 @@ export default async function DetailProjectPage({ params }: PageProps) {
         </div>
 
         {divisions.map((divName) => {
-          const val = panelProgressMap[divName];
+          const val = divisionProgressMap[divName];
           return (
             <div
               key={divName}
@@ -199,7 +213,7 @@ export default async function DetailProjectPage({ params }: PageProps) {
             >
               <div className="flex justify-between items-center">
                 <span className="text-xs font-bold text-gray-700">
-                  Panel {divName}
+                  {divName}
                 </span>
                 <span className="text-xs font-black text-[#800020]">
                   {val}%
@@ -218,32 +232,20 @@ export default async function DetailProjectPage({ params }: PageProps) {
 
       {/* GRID INFORMASI UTAMA */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white p-6 rounded-3xl border border-gray-200/80 shadow-md hover:shadow-xl transition-all space-y-3">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-rose-900 flex items-center gap-2">
-            <MapPin className="h-4 w-4 text-[#800020]" /> Lokasi Project
-          </h3>
-          <p className="text-base font-bold text-gray-900">{project.lokasi}</p>
-          {project.lokasiDetail && (
-            <p className="text-xs text-gray-500 leading-relaxed">
-              {project.lokasiDetail}
-            </p>
-          )}
-        </div>
+        <LocationMapCard
+          lokasi={project.lokasi}
+          lokasiDetail={project.lokasiDetail}
+        />
 
-        <div className="bg-white p-6 rounded-3xl border border-gray-200/80 shadow-md hover:shadow-xl transition-all space-y-3">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-rose-900 flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-[#800020]" /> Target & Spesifikasi
-          </h3>
-          <p className="text-base font-bold text-gray-900">
-            Target: {project.targetHari} Hari Pengerjaan
-          </p>
-          <p className="text-xs text-gray-500">
-            Tipe:{" "}
-            <span className="text-gray-900 font-semibold">{project.tipe}</span>{" "}
-            (Qty:{" "}
-            <span className="text-[#800020] font-bold">{project.qty}</span>)
-          </p>
-        </div>
+        <TargetDeadlineChartCard
+          targetHari={project.targetHari}
+          tipe={project.tipe}
+          qty={project.qty}
+          totalAccumulatedProgress={totalAccumulatedProgress}
+          divisionProgress={divisionProgressMap}
+          startDateIso={startDateIso}
+          latestReportIso={latestReportIso}
+        />
 
         <div className="bg-white p-6 rounded-3xl border border-gray-200/80 shadow-md hover:shadow-xl transition-all space-y-3">
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-rose-900 flex items-center gap-2">
@@ -337,22 +339,22 @@ export default async function DetailProjectPage({ params }: PageProps) {
             <Clock className="h-5 w-5" />
           </div>
           <h2 className="text-xl font-black text-gray-900">
-            Riwayat Laporan Harian Teknisi (Berdasarkan Panel)
+            Riwayat Laporan Harian Teknisi (Berdasarkan Divisi)
           </h2>
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-          {divisions.map((panelName) => {
+          {divisions.map((divName) => {
             const IconComponent =
-              panelName === "Electrical"
+              divName === "Electrical"
                 ? Zap
-                : panelName === "Cages"
+                : divName === "Cages"
                   ? Grid
                   : Wind;
 
             return (
               <div
-                key={panelName}
+                key={divName}
                 className="bg-white p-6 md:p-7 rounded-3xl border border-gray-200/80 shadow-md space-y-6 flex flex-col justify-between"
               >
                 <div className="space-y-5">
@@ -361,10 +363,10 @@ export default async function DetailProjectPage({ params }: PageProps) {
                       <div className="p-2 bg-rose-50 text-[#800020] rounded-xl">
                         <IconComponent className="h-4 w-4" />
                       </div>
-                      Panel {panelName}
+                      {divName}
                     </h3>
                     <span className="text-xs font-extrabold text-[#800020] bg-rose-50 px-3 py-1 rounded-xl border border-rose-100">
-                      {panelProgressMap[panelName]}% Selesai
+                      {divisionProgressMap[divName]}% Selesai
                     </span>
                   </div>
 
@@ -389,7 +391,7 @@ export default async function DetailProjectPage({ params }: PageProps) {
                             const divisiTech = techAssignment?.divisi || "";
                             return divisiTech
                               .toLowerCase()
-                              .includes(panelName.toLowerCase());
+                              .includes(divName.toLowerCase());
                           },
                         );
 
