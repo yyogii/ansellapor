@@ -33,12 +33,6 @@ enum StatusKendala {
   RESOLVED
 }
 
-enum KategoriPekerjaan {
-  VENTILASI
-  ELECTRICAL
-  CAGES
-}
-
 // 2. USER (ADMIN & TEKNISI)
 model User {
   id                   String               @id @default(uuid())
@@ -68,10 +62,10 @@ model User {
 
 // 3. MASTER PEKERJAAN GLOBAL (Dikelola Admin di Menu Pengaturan/Master Data)
 model MasterPekerjaanGlobal {
-  id          String            @id @default(uuid())
-  kategori    KategoriPekerjaan // ELECTRICAL, CAGES, VENTILASI
+  id          String  @id @default(uuid())
+  kategori    String  // ELECTRICAL, CAGES, VENTILASI, SERVICE, LANSIR_BARANG, dll.
   subKategori String? // Misal: KIPAS, COOLINGPAD, CURTAIN, DEFLECTOR (atau null jika tidak ada sub)
-  namaTugas   String // Misal: Pemasangan Panel, Perakitan Frame, dll.
+  namaTugas   String  // Misal: Pemasangan Panel, Perakitan Frame, dll.
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -127,7 +121,7 @@ model MasterPekerjaanProject {
   projectId String
   project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
-  kategori    KategoriPekerjaan
+  kategori    String // ELECTRICAL, CAGES, VENTILASI, SERVICE, LANSIR_BARANG, dll.
   subKategori String?
   namaTugas   String
 
