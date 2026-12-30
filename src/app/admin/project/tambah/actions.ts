@@ -19,6 +19,8 @@ export type CreateProjectActionResult =
       missingDates?: string[];
     };
 
+type DivisiKey = "CAGES" | "VENTILASI" | "ELECTRICAL";
+
 function isValidWhatsAppUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
@@ -63,6 +65,18 @@ function decodeGlobalSubCategory(subKategori: string | null | undefined): {
   return { isCustom: true, customName: parts[1] || null };
 }
 
+function toDivisiKey(raw: string | null | undefined): DivisiKey {
+  const upper = String(raw || "")
+    .trim()
+    .toUpperCase();
+  if (upper === "CAGES" || upper === "VENTILASI" || upper === "ELECTRICAL") {
+    return upper;
+  }
+  if (upper.includes("CAGE") || upper.includes("KANDANG")) return "CAGES";
+  if (upper.includes("VENT") || upper.includes("KIPAS")) return "VENTILASI";
+  return "ELECTRICAL";
+}
+
 export async function createProjectAction(
   formData: FormData,
 ): Promise<CreateProjectActionResult> {
@@ -99,6 +113,34 @@ export async function createProjectAction(
       .map((v) => v.trim())
       .filter(Boolean);
 
+    const selectedKategoriList = (formData.getAll("pekerjaan") as string[])
+      .map((v) => v.trim())
+      .filter(Boolean);
+
+    const allGlobalTasks = await db.masterPekerjaanGlobal.findMany();
+
+    const requiredDivisiSet = new Set<DivisiKey>();
+    for (const item of selectedKategoriList) {
+      const customCategory = parseCustomCategory(item);
+      if (customCategory) {
+        const matched = allGlobalTasks.filter((t) => {
+          const decoded = decodeGlobalSubCategory(t.subKategori);
+          return decoded.isCustom && decoded.customName === customCategory;
+        });
+        if (matched.length > 0) {
+          requiredDivisiSet.add(toDivisiKey(matched[0].kategori));
+        } else {
+          requiredDivisiSet.add("ELECTRICAL");
+        }
+      } else if (item === "CAGES") {
+        requiredDivisiSet.add("CAGES");
+      } else if (item === "ELECTRICAL") {
+        requiredDivisiSet.add("ELECTRICAL");
+      } else if (item.startsWith("VENTILASI_")) {
+        requiredDivisiSet.add("VENTILASI");
+      }
+    }
+
     const missingFields: CreateProjectFieldError[] = [];
     if (!nama) missingFields.push({ field: "nama", label: "Nama Project" });
     if (!quotationNumber)
@@ -122,14 +164,15 @@ export async function createProjectAction(
         field: "whatsappGroupUrl",
         label: "Link Grup WhatsApp Project",
       });
-    if (teknisiCages.length === 0)
+
+    if (requiredDivisiSet.has("CAGES") && teknisiCages.length === 0)
       missingFields.push({ field: "teknisi_cages", label: "Teknisi Cages" });
-    if (teknisiVentilasi.length === 0)
+    if (requiredDivisiSet.has("VENTILASI") && teknisiVentilasi.length === 0)
       missingFields.push({
         field: "teknisi_ventilasi",
         label: "Teknisi Ventilasi",
       });
-    if (teknisiElectrical.length === 0)
+    if (requiredDivisiSet.has("ELECTRICAL") && teknisiElectrical.length === 0)
       missingFields.push({
         field: "teknisi_electrical",
         label: "Teknisi Electrical",
@@ -140,6 +183,13 @@ export async function createProjectAction(
         ok: false,
         error: "Masih ada kolom wajib yang belum diisi.",
         missingFields,
+      };
+    }
+
+    if (selectedKategoriList.length === 0) {
+      return {
+        ok: false,
+        error: "Pilih minimal satu Kategori & Modul Pekerjaan terlebih dahulu.",
       };
     }
 
@@ -157,43 +207,47 @@ export async function createProjectAction(
       };
     }
 
-    // Cek lock teknisi yang sudah terikat pada project aktif
+    // Cek lock teknisi hanya untuk divisi yang aktif pada project ini
     const requestedTeknisiIds = Array.from(
       new Set([
-        ...teknisiCages.slice(0, 3),
-        ...teknisiVentilasi.slice(0, 2),
-        ...teknisiElectrical.slice(0, 2),
+        ...(requiredDivisiSet.has("CAGES") ? teknisiCages.slice(0, 3) : []),
+        ...(requiredDivisiSet.has("VENTILASI")
+          ? teknisiVentilasi.slice(0, 2)
+          : []),
+        ...(requiredDivisiSet.has("ELECTRICAL")
+          ? teknisiElectrical.slice(0, 2)
+          : []),
       ]),
     );
 
-    const activeAssignments = await db.projectTechnician.findMany({
-      where: {
-        teknisiId: { in: requestedTeknisiIds },
-        project: {
-          status: {
-            notIn: ["Selesai", "SELESAI", "Completed", "Dibatalkan", "Batal"],
+    if (requestedTeknisiIds.length > 0) {
+      const activeAssignments = await db.projectTechnician.findMany({
+        where: {
+          teknisiId: { in: requestedTeknisiIds },
+          project: {
+            status: {
+              notIn: ["Selesai", "SELESAI", "Completed", "Dibatalkan", "Batal"],
+            },
           },
         },
-      },
-      select: {
-        teknisiId: true,
-        project: { select: { nama: true } },
-      },
-    });
+        select: {
+          teknisiId: true,
+          project: { select: { nama: true } },
+        },
+      });
 
-    if (activeAssignments.length > 0) {
-      const conflicts = activeAssignments.map(
-        (a) => `${a.teknisiId} (project: ${a.project.nama})`,
-      );
-      return {
-        ok: false,
-        error: `Ada teknisi yang terkunci karena sudah memiliki project aktif: ${conflicts.join(", ")}.`,
-      };
+      if (activeAssignments.length > 0) {
+        const conflicts = activeAssignments.map(
+          (a) => `${a.teknisiId} (project: ${a.project.nama})`,
+        );
+        return {
+          ok: false,
+          error: `Ada teknisi yang terkunci karena sudah memiliki project aktif: ${conflicts.join(", ")}.`,
+        };
+      }
     }
 
-    const selectedKategoriList = formData.getAll("pekerjaan") as string[];
     const missingDates: string[] = [];
-
     for (const item of selectedKategoriList) {
       const tanggalMulaiPekerjaan = (
         (formData.get(`tanggal_mulai_${item}`) as string | null) ?? ""
@@ -243,92 +297,89 @@ export async function createProjectAction(
       },
     });
 
-    if (selectedKategoriList.length > 0) {
-      const allGlobalTasks = await db.masterPekerjaanGlobal.findMany();
+    for (const item of selectedKategoriList) {
+      const targetHariPekerjaanStr = formData.get(
+        `target_hari_${item}`,
+      ) as string;
+      const tanggalMulaiPekerjaan = formData.get(
+        `tanggal_mulai_${item}`,
+      ) as string;
 
-      for (const item of selectedKategoriList) {
-        const targetHariPekerjaanStr = formData.get(
-          `target_hari_${item}`,
-        ) as string;
-        const tanggalMulaiPekerjaan = formData.get(
-          `tanggal_mulai_${item}`,
-        ) as string;
+      const targetHariPekerjaan = parseInt(targetHariPekerjaanStr, 10) || 1;
+      const tanggalMulai = tanggalMulaiPekerjaan
+        ? new Date(tanggalMulaiPekerjaan)
+        : null;
 
-        const targetHariPekerjaan = parseInt(targetHariPekerjaanStr, 10) || 1;
-        const tanggalMulai = tanggalMulaiPekerjaan
-          ? new Date(tanggalMulaiPekerjaan)
-          : null;
+      let matchedTasks: any[] = [];
+      const customCategory = parseCustomCategory(item);
 
-        let matchedTasks: any[] = [];
-        const customCategory = parseCustomCategory(item);
+      if (customCategory) {
+        matchedTasks = allGlobalTasks.filter((t) => {
+          const decoded = decodeGlobalSubCategory(t.subKategori);
+          return decoded.isCustom && decoded.customName === customCategory;
+        });
+      } else if (item === "CAGES") {
+        matchedTasks = allGlobalTasks.filter(
+          (t) =>
+            t.kategori === "CAGES" &&
+            !decodeGlobalSubCategory(t.subKategori).isCustom,
+        );
+      } else if (item === "ELECTRICAL") {
+        matchedTasks = allGlobalTasks.filter(
+          (t) =>
+            t.kategori === "ELECTRICAL" &&
+            !decodeGlobalSubCategory(t.subKategori).isCustom,
+        );
+      } else if (item.startsWith("VENTILASI_")) {
+        const subKatKey = item.replace("VENTILASI_", "");
+        let dbSubKat = "";
+        if (subKatKey === "KIPAS") dbSubKat = "kipas";
+        else if (subKatKey === "COOLINGPAD") dbSubKat = "cooling pad";
+        else if (subKatKey === "CURTAIN") dbSubKat = "curtain";
+        else if (subKatKey === "DEFLECTOR") dbSubKat = "deflector";
 
-        if (customCategory) {
-          matchedTasks = allGlobalTasks.filter((t) => {
-            const decoded = decodeGlobalSubCategory(t.subKategori);
-            return decoded.isCustom && decoded.customName === customCategory;
-          });
-        } else if (item === "CAGES") {
-          matchedTasks = allGlobalTasks.filter(
-            (t) =>
-              t.kategori === "CAGES" &&
-              !decodeGlobalSubCategory(t.subKategori).isCustom,
-          );
-        } else if (item === "ELECTRICAL") {
-          matchedTasks = allGlobalTasks.filter(
-            (t) =>
-              t.kategori === "ELECTRICAL" &&
-              !decodeGlobalSubCategory(t.subKategori).isCustom,
-          );
-        } else if (item.startsWith("VENTILASI_")) {
-          const subKatKey = item.replace("VENTILASI_", "");
-          let dbSubKat = "";
-          if (subKatKey === "KIPAS") dbSubKat = "kipas";
-          else if (subKatKey === "COOLINGPAD") dbSubKat = "cooling pad";
-          else if (subKatKey === "CURTAIN") dbSubKat = "curtain";
-          else if (subKatKey === "DEFLECTOR") dbSubKat = "deflector";
+        matchedTasks = allGlobalTasks.filter(
+          (t) =>
+            t.kategori === "VENTILASI" &&
+            !decodeGlobalSubCategory(t.subKategori).isCustom &&
+            String(t.subKategori || "")
+              .toLowerCase()
+              .includes(dbSubKat),
+        );
+      }
 
-          matchedTasks = allGlobalTasks.filter(
-            (t) =>
-              t.kategori === "VENTILASI" &&
-              !decodeGlobalSubCategory(t.subKategori).isCustom &&
-              String(t.subKategori || "")
-                .toLowerCase()
-                .includes(dbSubKat),
-          );
-        }
-
-        if (matchedTasks.length > 0) {
-          await db.masterPekerjaanProject.createMany({
-            data: matchedTasks.map((task) => ({
-              projectId: newProject.id,
-              kategori: task.kategori,
-              subKategori: task.subKategori,
-              namaTugas: task.namaTugas,
-              targetHari: targetHariPekerjaan,
-              tanggalMulai,
-            })),
-          });
-        } else if (customCategory) {
-          await db.masterPekerjaanProject.create({
-            data: {
-              projectId: newProject.id,
-              kategori: "ELECTRICAL",
-              subKategori: `CAT:${customCategory}`,
-              namaTugas: customCategory.replace(/_/g, " "),
-              targetHari: targetHariPekerjaan,
-              tanggalMulai,
-            },
-          });
-        }
+      if (matchedTasks.length > 0) {
+        await db.masterPekerjaanProject.createMany({
+          data: matchedTasks.map((task) => ({
+            projectId: newProject.id,
+            kategori: task.kategori,
+            subKategori: task.subKategori,
+            namaTugas: task.namaTugas,
+            targetHari: targetHariPekerjaan,
+            tanggalMulai,
+          })),
+        });
+      } else if (customCategory) {
+        await db.masterPekerjaanProject.create({
+          data: {
+            projectId: newProject.id,
+            kategori: "ELECTRICAL",
+            subKategori: `CAT:${customCategory}`,
+            namaTugas: customCategory.replace(/_/g, " "),
+            targetHari: targetHariPekerjaan,
+            tanggalMulai,
+          },
+        });
       }
     }
 
     const allAssignedIds = new Set<string>();
     const assignTechnician = async (
       teknisiIds: string[],
-      divisi: "CAGES" | "VENTILASI" | "ELECTRICAL",
+      divisi: DivisiKey,
       maxLimit: number,
     ) => {
+      if (!requiredDivisiSet.has(divisi)) return;
       const limitedIds = teknisiIds.slice(0, maxLimit);
       for (const teknisiId of limitedIds) {
         if (teknisiId && !allAssignedIds.has(teknisiId)) {
