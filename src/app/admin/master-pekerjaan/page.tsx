@@ -30,6 +30,20 @@ const ENUM_CATEGORIES: KategoriPekerjaan[] = [
   "VENTILASI",
 ];
 
+const RESERVED_SUB_LABELS = new Set([
+  "ELECTRICAL",
+  "CAGES",
+  "VENTILASI",
+  "PEKERJAAN_ELECTRICAL",
+  "PEKERJAAN_CAGES",
+  "PEKERJAAN_VENTILASI",
+  "COOLINGPAD",
+  "KIPAS",
+  "CURTAIN",
+  "DEFLECTOR",
+  "LAINNYA",
+]);
+
 function toEnumKategori(raw: string): KategoriPekerjaan {
   const upper = raw.trim().toUpperCase();
   if (upper === "ELECTRICAL" || upper === "CAGES" || upper === "VENTILASI") {
@@ -56,6 +70,14 @@ function normalizeLabel(value: string): string {
     .replace(/[^A-Z0-9_]/g, "");
 }
 
+function isReservedSubLabel(sub: string, kategori?: string): boolean {
+  if (!sub) return true;
+  if (RESERVED_SUB_LABELS.has(sub)) return true;
+  if (kategori && sub === normalizeLabel(kategori)) return true;
+  if (sub === `PEKERJAAN_${normalizeLabel(kategori || "")}`) return true;
+  return false;
+}
+
 async function handleCreateOrUpdate(formData: FormData) {
   "use server";
   const id = String(formData.get("id") || "").trim();
@@ -72,8 +94,11 @@ async function handleCreateOrUpdate(formData: FormData) {
   const labelBaru =
     kategoriSelect === "__NEW__" ? normalizeLabel(kategoriBaru) : "";
   const subClean = normalizeLabel(subKategoriInput);
-  const subKategori =
-    subClean || (labelBaru && labelBaru !== kategoriEnum ? labelBaru : null);
+  const candidateSub =
+    subClean || (labelBaru && labelBaru !== kategoriEnum ? labelBaru : "");
+  const subKategori = isReservedSubLabel(candidateSub, kategoriEnum)
+    ? null
+    : candidateSub;
 
   if (!namaTugas) {
     redirect(
@@ -270,24 +295,16 @@ export default async function MasterPekerjaanPage({
     ventilasiSubGroups[sub].push(task);
   });
 
-  const reservedSubSet = new Set([
-    "ELECTRICAL",
-    "CAGES",
-    "VENTILASI",
-    "COOLINGPAD",
-    "KIPAS",
-    "CURTAIN",
-    "DEFLECTOR",
-    "LAINNYA",
-  ]);
-
   const customSubSections = Array.from(
     new Set(
       pekerjaanList
-        .map((item) => normalizeLabel(String(item.subKategori || "")))
-        .filter(
-          (sub) => sub && !reservedSubSet.has(sub) && !hiddenKatSet.has(sub),
-        ),
+        .map((item) => {
+          const sub = normalizeLabel(String(item.subKategori || ""));
+          if (isReservedSubLabel(sub, String(item.kategori || ""))) return "";
+          if (hiddenKatSet.has(sub)) return "";
+          return sub;
+        })
+        .filter(Boolean),
     ),
   );
 
@@ -707,7 +724,7 @@ export default async function MasterPekerjaanPage({
         </div>
       </div>
 
-      {/* BAGIAN CUSTOM (SERVICE, LANSIR_BARANG, DLL. DARI subKategori) */}
+      {/* BAGIAN CUSTOM (SERVICE, PENDAMPINGAN, LANSIR_BARANG, DLL. DARI subKategori) */}
       {customSubSections.map((label) => {
         const tasks = pekerjaanList.filter(
           (item) => normalizeLabel(String(item.subKategori || "")) === label,
@@ -736,7 +753,8 @@ export default async function MasterPekerjaanPage({
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+
+              <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
                 <Link
                   href={`/admin/master-pekerjaan?modal=open&kat=ELECTRICAL&sub=${encodeURIComponent(label)}${hiddenQuerySuffix}`}
                   className="flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-[#800020] hover:bg-[#600018] text-white font-bold text-[11px] shadow-xs transition-all"
@@ -745,26 +763,27 @@ export default async function MasterPekerjaanPage({
                   <span className="hidden sm:inline">Tambah Pekerjaan</span>
                   <span className="inline sm:hidden">Tambah</span>
                 </Link>
+
+                <form action={handleDeleteCustomSection}>
+                  <input type="hidden" name="label" value={label} />
+                  <input
+                    type="hidden"
+                    name="hiddenKat"
+                    value={hiddenKatParam}
+                  />
+                  <button
+                    type="submit"
+                    className="flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 font-bold text-[11px] shadow-xs transition-all cursor-pointer"
+                    title={`Hapus bagian ${label}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Hapus</span>
+                  </button>
+                </form>
+
                 <ChevronDown className="h-5 w-5 text-gray-400 transition-transform duration-200 group-open:rotate-180" />
               </div>
             </summary>
-
-            <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-2.5 bg-rose-50/40 border-b border-gray-100 text-[11px]">
-              <span className="text-gray-500 font-medium">
-                Kelola bagian <strong className="text-gray-800">{label}</strong>
-              </span>
-              <form action={handleDeleteCustomSection}>
-                <input type="hidden" name="label" value={label} />
-                <input type="hidden" name="hiddenKat" value={hiddenKatParam} />
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 font-bold transition-all cursor-pointer"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>Hapus Bagian {label}</span>
-                </button>
-              </form>
-            </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
