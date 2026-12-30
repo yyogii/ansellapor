@@ -1,6 +1,8 @@
 import { db } from "@/lib/db";
 import AdminLaporanKendalaClient from "./AdminLaporanKendalaClient";
 
+export const dynamic = "force-dynamic";
+
 export default async function AdminLaporanKendalaPage() {
   try {
     const laporanList = await db.laporanKendala.findMany({
