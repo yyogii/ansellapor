@@ -740,24 +740,6 @@ export default function AdminProjectDashboardClient({
               {proj.quotationNumber || proj.qty || "-"}
             </span>
           </p>
-
-          {isSelesai && teknisi.total > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {teknisi.standbyCount > 0 && (
-                <span className="inline-flex items-center rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                  {teknisi.standbyCount} Teknisi Standby
-                </span>
-              )}
-              {teknisi.otherProjectCount > 0 && (
-                <span
-                  title={teknisi.otherProjectNames.join(", ")}
-                  className="inline-flex items-center rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700"
-                >
-                  {teknisi.otherProjectCount} Di Project Lain
-                </span>
-              )}
-            </div>
-          )}
         </div>
 
         {/* KOLOM 2 — AKUMULASI PROGRESS */}
