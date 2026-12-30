@@ -33,28 +33,34 @@ enum StatusKendala {
   RESOLVED
 }
 
+enum KategoriPekerjaan {
+  VENTILASI
+  ELECTRICAL
+  CAGES
+}
+
 // 2. USER (ADMIN & TEKNISI)
 model User {
-  id                   String               @id @default(uuid())
-  nama                 String
-  username             String               @unique
-  password             String
-  role                 Role                 @default(TEKNISI)
-  notifications        Notification[]
-  announcementLikes    AnnouncementLike[]
-  announcementComments AnnouncementComment[]
-
+  id                    String                @id @default(uuid())
+  nama                  String
+  username              String                @unique
+  password              String
+  role                  Role                  @default(TEKNISI)
+  notifications         Notification[]
+  announcementLikes     AnnouncementLike[]
+  announcementComments  AnnouncementComment[]
+  
   // Field khusus Teknisi
-  divisi             Divisi? // ELECTRICAL, CAGES, atau VENTILASI
-  jabatan            String?
-  noHp               String?
-  alamat             String?
+  divisi                Divisi?               // ELECTRICAL, CAGES, atau VENTILASI
+  jabatan               String?
+  noHp                  String?
+  alamat                String?
 
   // Relasi
-  laporanBarang      LaporanBarang[]
-  laporanKendala     LaporanKendala[]
-  laporanHarian      LaporanHarian[]
-  projectAssignments ProjectTechnician[] // Relasi penugasan ke project
+  laporanBarang         LaporanBarang[]
+  laporanKendala        LaporanKendala[]
+  laporanHarian         LaporanHarian[]
+  projectAssignments    ProjectTechnician[] // Relasi penugasan ke project
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -62,10 +68,10 @@ model User {
 
 // 3. MASTER PEKERJAAN GLOBAL (Dikelola Admin di Menu Pengaturan/Master Data)
 model MasterPekerjaanGlobal {
-  id          String  @id @default(uuid())
-  kategori    String  // ELECTRICAL, CAGES, VENTILASI, SERVICE, LANSIR_BARANG, dll.
-  subKategori String? // Misal: KIPAS, COOLINGPAD, CURTAIN, DEFLECTOR (atau null jika tidak ada sub)
-  namaTugas   String  // Misal: Pemasangan Panel, Perakitan Frame, dll.
+  id          String            @id @default(uuid())
+  kategori    KategoriPekerjaan // ELECTRICAL, CAGES, VENTILASI
+  subKategori String?           // Misal: KIPAS, COOLINGPAD, CURTAIN, DEFLECTOR (atau null jika tidak ada sub)
+  namaTugas   String            // Misal: Pemasangan Panel, Perakitan Frame, dll.
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -73,22 +79,22 @@ model MasterPekerjaanGlobal {
 
 // 4. PROJECT
 model Project {
-  id               String   @id @default(uuid())
-  nama             String
-  tipe             String
-  keterangan       String?
-  qty              String?
-  quotationNumber  String   @unique
-  targetHari       Int
-  lokasi           String
-  lokasiDetail     String? // Alamat lengkap detail project
-  status           String   @default("Aktif") // Aktif / Selesai
-  progress         Float    @default(0.0) // Persentase progress project secara keseluruhan
+  id              String   @id @default(uuid())
+  nama            String
+  tipe            String
+  keterangan      String?
+  qty             String?
+  quotationNumber String   @unique
+  targetHari      Int
+  lokasi          String
+  lokasiDetail    String?  // Alamat lengkap detail project
+  status          String   @default("Aktif") // Aktif / Selesai
+  progress        Float    @default(0.0)    // Persentase progress project secara keseluruhan
   whatsappGroupUrl String?
 
   // Kolom File PDF Project (Drawing & MPLK)
-  drawingPdfUrl String?
-  mplkPdfUrl    String?
+  drawingPdfUrl   String?
+  mplkPdfUrl      String?
 
   // Relasi
   teknisiList     ProjectTechnician[] // Daftar teknisi yang ditugaskan ke project ini
@@ -103,12 +109,12 @@ model Project {
 
 // 5. PROJECT TECHNICIAN (Pivot Table untuk Batasan & Penugasan Teknisi per Project)
 model ProjectTechnician {
-  id        String  @id @default(uuid())
+  id        String   @id @default(uuid())
   projectId String
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   teknisiId String
-  teknisi   User    @relation(fields: [teknisiId], references: [id], onDelete: Cascade)
-  divisi    Divisi // Divisi tempat teknisi ini bertugas pada project tersebut
+  teknisi   User     @relation(fields: [teknisiId], references: [id], onDelete: Cascade)
+  divisi    Divisi   // Divisi tempat teknisi ini bertugas pada project tersebut
 
   createdAt DateTime @default(now())
 
@@ -117,16 +123,16 @@ model ProjectTechnician {
 
 // 6. MASTER PEKERJAAN PROJECT (Item Pekerjaan yang dipilih/diaktifkan untuk Project tertentu)
 model MasterPekerjaanProject {
-  id        String  @id @default(uuid())
-  projectId String
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-
-  kategori    String // ELECTRICAL, CAGES, VENTILASI, SERVICE, LANSIR_BARANG, dll.
-  subKategori String?
-  namaTugas   String
-
-  targetHari   Int       @default(1)
-  tanggalMulai DateTime?
+  id             String               @id @default(uuid())
+  projectId      String
+  project        Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  kategori       KategoriPekerjaan
+  subKategori    String?            
+  namaTugas      String             
+  
+  targetHari     Int                  @default(1)    // <-- Tambahkan baris ini
+  tanggalMulai   DateTime?                               // <-- Tambahkan baris ini
 
   detailLaporan DetailLaporanPekerjaan[]
 
@@ -135,25 +141,26 @@ model MasterPekerjaanProject {
 
 // 7. LAPORAN BARANG KURANG
 model LaporanBarang {
-  id               String   @id @default(uuid())
+  id               String       @id @default(uuid())
   projectId        String
-  project          Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project          Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
   teknisiId        String
-  teknisi          User     @relation(fields: [teknisiId], references: [id], onDelete: Cascade)
+  teknisi          User         @relation(fields: [teknisiId], references: [id], onDelete: Cascade)
+  
   namaBarang       String
-  divisi           Divisi // Divisi barang yang diajukan
+  divisi           Divisi       // Divisi barang yang diajukan
   jumlah           Int
-  satuan           String   @default("pcs") // pcs, roll, dll
-  alasan           String? // Alasan/catatan pengajuan dari teknisi
-  fotoLampiran     String? // URL Foto bukti
-  tanggalPengajuan DateTime @default(now())
-
+  satuan           String       @default("pcs") // pcs, roll, dll
+  alasan           String?      // Alasan/catatan pengajuan dari teknisi
+  fotoLampiran     String?      // URL Foto bukti
+  tanggalPengajuan DateTime     @default(now())
+  
   // Diubah ke String agar mendukung penuh 8 opsi status alur teks lengkap
-  status String @default("Kekurangan Barang")
+  status           String       @default("Kekurangan Barang")
 
   // Respon / Balasan Admin
-  balasanAdmin String?
-  catatanAdmin String? // Tambahan kolom catatan admin untuk sinkronisasi client
+  balasanAdmin     String?      
+  catatanAdmin     String?      // Tambahan kolom catatan admin untuk sinkronisasi client
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -161,19 +168,20 @@ model LaporanBarang {
 
 // 8. LAPORAN KENDALA
 model LaporanKendala {
-  id             String   @id @default(uuid())
+  id             String        @id @default(uuid())
   projectId      String
-  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project        Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
   teknisiId      String
-  teknisi        User     @relation(fields: [teknisiId], references: [id], onDelete: Cascade)
-  location       String? // Diubah opsional atau tetap sesuai kebutuhan
+  teknisi        User          @relation(fields: [teknisiId], references: [id], onDelete: Cascade)
+  
+  location       String?       // Diubah opsional atau tetap sesuai kebutuhan
   lokasi         String
-  tanggalLaporan DateTime @default(now())
+  tanggalLaporan DateTime      @default(now())
   catatanKendala String
-  status         String   @default("OPEN")
+ status         String        @default("OPEN")
 
   // Catatan / Respon Admin
-  catatanAdmin String?
+  catatanAdmin   String?       
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -186,15 +194,16 @@ model LaporanHarian {
   project           Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   teknisiId         String
   teknisi           User     @relation(fields: [teknisiId], references: [id], onDelete: Cascade)
+  
   tanggalLaporan    DateTime @default(now())
-  jamKerja          Float // Misal: 8 jam
+  jamKerja          Float    // Misal: 8 jam
   jumlahTenagaBantu Int      @default(0)
   laporanKendala    String?
-  catatanHarian     String?
-  fotoDokumentasi   String? // URL Foto Lapangan
+  catatanHarian     String?  
+  fotoDokumentasi   String?  // URL Foto Lapangan
 
   // Relasi ke Item Pekerjaan yang Dicentang Hari Ini
-  detailPekerjaan DetailLaporanPekerjaan[]
+  detailPekerjaan   DetailLaporanPekerjaan[]
 
   createdAt DateTime @default(now())
 }
@@ -204,38 +213,37 @@ model DetailLaporanPekerjaan {
   id                String                 @id @default(uuid())
   laporanHarianId   String
   laporanHarian     LaporanHarian          @relation(fields: [laporanHarianId], references: [id], onDelete: Cascade)
+  
   masterPekerjaanId String
   masterPekerjaan   MasterPekerjaanProject @relation(fields: [masterPekerjaanId], references: [id], onDelete: Cascade)
+  
   isCompleted       Boolean                @default(false)
-
-  @@unique([laporanHarianId, masterPekerjaanId])
-  @@index([laporanHarianId])
-  @@index([masterPekerjaanId])
 }
 
 // 11. NOTIFICATION
 model Notification {
   id        String   @id @default(uuid())
-  userId    String // ID user penerima (bisa Admin atau Teknisi)
+  userId    String   // ID user penerima (bisa Admin atau Teknisi)
   title     String
   message   String
   isRead    Boolean  @default(false)
-  link      String? // Link opsional untuk mengarah langsung ke halaman terkait
+  link      String?  // Link opsional untuk mengarah langsung ke halaman terkait
   createdAt DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Announcement {
   id            String   @id @default(uuid())
   judul         String
   isi           String
-  targetMention String // "ALL" atau nama divisi
+  targetMention String   // "ALL" atau nama divisi
   createdAt     DateTime @default(now())
 
-  likes    AnnouncementLike[]
-  comments AnnouncementComment[]
+  likes         AnnouncementLike[]
+  comments      AnnouncementComment[]
 }
+
 
 model AnnouncementLike {
   id             String       @id @default(uuid())
@@ -243,8 +251,8 @@ model AnnouncementLike {
   userId         String
   createdAt      DateTime     @default(now())
 
-  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([announcementId, userId])
   @@index([announcementId])
@@ -257,16 +265,17 @@ model AnnouncementComment {
   isi            String       @db.Text
   createdAt      DateTime     @default(now())
 
-  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([announcementId, createdAt])
 }
 
+
 model SopItem {
   id           String   @id @default(uuid())
   judul        String
-  kategori     String // "SOP_ALL", "SOP_DIVISI", "K3"
+  kategori     String   // "SOP_ALL", "SOP_DIVISI", "K3"
   divisiTarget String   @default("ALL")
   linkFile     String?
   deskripsi    String?
