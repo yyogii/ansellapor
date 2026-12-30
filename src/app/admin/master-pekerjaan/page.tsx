@@ -114,13 +114,15 @@ async function handleCreateOrUpdate(formData: FormData) {
   const id = String(formData.get("id") || "").trim();
   const kategoriSelect = String(formData.get("kategoriSelect") || "").trim();
   const kategoriBaru = String(formData.get("kategoriBaru") || "").trim();
+  const keterkaitanTim = String(formData.get("keterkaitanTim") || "").trim();
   const subKategoriInput = String(formData.get("subKategori") || "").trim();
   const namaTugas = String(formData.get("namaTugas") || "").trim();
   const hiddenKat = String(formData.get("hiddenKat") || "").trim();
 
   const isNewCat = kategoriSelect === "__NEW__";
-  const rawSource = isNewCat ? kategoriBaru || "SERVICE" : kategoriSelect;
-  const kategoriBase = toBaseCategory(rawSource);
+  const kategoriBase = isNewCat
+    ? toBaseCategory(keterkaitanTim || "ELECTRICAL")
+    : toBaseCategory(kategoriSelect || "ELECTRICAL");
 
   const labelBaru = isNewCat
     ? normalizeLabel(kategoriBaru || "SERVICE").replace(/:/g, "")
@@ -274,6 +276,7 @@ export default async function MasterPekerjaanPage({
     search?: string;
     modal?: string;
     kat?: string;
+    tim?: string;
     sub?: string;
     newKat?: string;
     hiddenKat?: string;
@@ -287,6 +290,7 @@ export default async function MasterPekerjaanPage({
   const errorCode = resolvedSearchParams?.error || "";
 
   const modalKat = normalizeLabel(resolvedSearchParams?.kat || "");
+  const modalTim = toBaseCategory(resolvedSearchParams?.tim || "ELECTRICAL");
   const modalSub = normalizeLabel(resolvedSearchParams?.sub || "");
   const isNewCategoryMode = resolvedSearchParams?.newKat === "1";
   const isModalOpen =
@@ -391,6 +395,10 @@ export default async function MasterPekerjaanPage({
       ? modalKat || "SERVICE"
       : "";
 
+  const defaultKeterkaitanTim: KategoriPekerjaan = editingItem
+    ? toBaseCategory(String(editingItem.kategori || "ELECTRICAL"))
+    : modalTim;
+
   const defaultSubKategori = editingItem
     ? editingDecoded?.isCustomCategory
       ? editingDecoded.subLabel || ""
@@ -418,14 +426,15 @@ export default async function MasterPekerjaanPage({
                 Master Pekerjaan Global
               </h1>
               <p className="text-xs sm:text-sm text-rose-100/80 max-w-xl font-medium leading-relaxed">
-                Kelola daftar standar pekerjaan dan kategori tambahan
+                Kelola daftar standar pekerjaan dan kategori tambahan (seperti
+                Service atau Pendampingan) dengan akses tim teknisi yang sesuai.
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
             <Link
-              href={`/admin/master-pekerjaan?modal=open&newKat=1&kat=SERVICE${hiddenQuerySuffix}`}
+              href={`/admin/master-pekerjaan?modal=open&newKat=1&kat=SERVICE&tim=ELECTRICAL${hiddenQuerySuffix}`}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white text-[#800020] hover:bg-rose-50 font-extrabold text-xs shadow-md transition-all active:scale-95"
             >
               <FolderPlus className="h-4 w-4" />
@@ -811,6 +820,8 @@ export default async function MasterPekerjaanPage({
             : decoded.subLabel === label;
         });
 
+        const linkedTeam = tasks[0]?.kategori || "ELECTRICAL";
+
         return (
           <details
             key={label}
@@ -830,14 +841,14 @@ export default async function MasterPekerjaanPage({
                     </span>
                   </h2>
                   <p className="text-[11px] text-gray-500 font-medium truncate">
-                    Daftar pekerjaan bagian {label}.
+                    Bagian {label} • Tim teknisi: {linkedTeam}.
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
                 <Link
-                  href={`/admin/master-pekerjaan?modal=open&newKat=1&kat=${encodeURIComponent(label)}${hiddenQuerySuffix}`}
+                  href={`/admin/master-pekerjaan?modal=open&newKat=1&kat=${encodeURIComponent(label)}&tim=${encodeURIComponent(linkedTeam)}${hiddenQuerySuffix}`}
                   className="flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-[#800020] hover:bg-[#600018] text-white font-bold text-[11px] shadow-xs transition-all"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -872,7 +883,7 @@ export default async function MasterPekerjaanPage({
                   <tr className="border-b border-gray-100 bg-gray-50/50 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
                     <th className="py-3.5 px-6 w-16">No</th>
                     <th className="py-3.5 px-6">Nama Pekerjaan</th>
-                    <th className="py-3.5 px-6">Acuan Utama</th>
+                    <th className="py-3.5 px-6">Tim Teknisi</th>
                     <th className="py-3.5 px-6 text-center w-28">Aksi</th>
                   </tr>
                 </thead>
@@ -1013,6 +1024,25 @@ export default async function MasterPekerjaanPage({
                   placeholder="Contoh: SERVICE, PENDAMPINGAN, LANSIR..."
                   className="w-full px-4 py-3 bg-gray-50/50 hover:bg-white border border-gray-200 rounded-2xl text-gray-900 font-medium placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#800020] transition-all uppercase"
                 />
+              </div>
+
+              <div>
+                <label className="block text-gray-700 font-bold mb-1.5">
+                  Keterkaitan Tim Teknisi (Untuk Akses Kerja)
+                </label>
+                <select
+                  name="keterkaitanTim"
+                  defaultValue={defaultKeterkaitanTim}
+                  className="w-full px-4 py-3 bg-gray-50/50 hover:bg-white border border-gray-200 rounded-2xl text-gray-900 font-semibold focus:outline-none focus:ring-2 focus:ring-[#800020] transition-all"
+                >
+                  <option value="ELECTRICAL">
+                    Electrical (Teknisi Electrical)
+                  </option>
+                  <option value="CAGES">Cages (Teknisi Cages)</option>
+                  <option value="VENTILASI">
+                    Ventilasi (Teknisi Ventilasi)
+                  </option>
+                </select>
               </div>
 
               <div>
