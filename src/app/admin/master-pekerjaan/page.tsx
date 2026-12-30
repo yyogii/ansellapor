@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import type { KategoriPekerjaan } from "@prisma/client";
+type KategoriPekerjaan = "ELECTRICAL" | "CAGES" | "VENTILASI";
 import {
   CheckSquare,
   Plus,
