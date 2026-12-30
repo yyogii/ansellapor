@@ -26,6 +26,7 @@ import { selesaikanProjectAction } from "@/app/admin/project/actions";
 
 type FilterStatus = "ALL" | "AKTIF" | "TIDAK_AKTIF" | "SELESAI";
 type SortMode = "PRIORITY_ACTIVE" | "PROGRESS_DESC" | "DEADLINE_ASC";
+type BaseDivision = "ELECTRICAL" | "VENTILASI" | "CAGES";
 
 interface ActiveAssignment {
   projectId: string;
@@ -37,7 +38,7 @@ interface ModuleProgressItem {
   label: string;
   progress: number;
   isCustom: boolean;
-  baseDivisi: "ELECTRICAL" | "VENTILASI" | "CAGES";
+  baseDivisi: BaseDivision;
 }
 
 interface TeknisiAssignmentSummary {
@@ -66,7 +67,7 @@ interface EnrichedProject {
   targetDate: any;
 }
 
-function normalize(value: unknown) {
+function normalize(value: unknown): string {
   return String(value ?? "")
     .trim()
     .toUpperCase();
@@ -79,7 +80,7 @@ function parseCustomSubCategory(subKategori: unknown): string | null {
   return parts[1] || null;
 }
 
-function toBaseDivisi(raw: unknown): "ELECTRICAL" | "VENTILASI" | "CAGES" {
+function toBaseDivisi(raw: unknown): BaseDivision {
   const upper = normalize(raw);
   if (upper.includes("CAGE")) return "CAGES";
   if (upper.includes("VENT")) return "VENTILASI";
@@ -117,7 +118,7 @@ function resolveProjectCategory(
 function getDisplayStatusLabel(
   proj: any,
   category: "AKTIF" | "TIDAK_AKTIF" | "SELESAI",
-) {
+): string {
   if (category === "SELESAI") {
     return proj?.status ? String(proj.status) : "Selesai";
   }
@@ -147,7 +148,7 @@ function calculateProjectProgress(project: any) {
       key: string;
       label: string;
       isCustom: boolean;
-      baseDivisi: "ELECTRICAL" | "VENTILASI" | "CAGES";
+      baseDivisi: BaseDivision;
       taskIds: Set<string>;
     }
   >();
@@ -220,7 +221,7 @@ function calculateProjectProgress(project: any) {
     },
   );
 
-  const baseSum: Record<"ELECTRICAL" | "VENTILASI" | "CAGES", number[]> = {
+  const baseSum: Record<BaseDivision, number[]> = {
     ELECTRICAL: [],
     VENTILASI: [],
     CAGES: [],
@@ -251,7 +252,7 @@ function calculateProjectProgress(project: any) {
   };
 }
 
-function formatDateId(dateInput: unknown) {
+function formatDateId(dateInput: unknown): string {
   if (!dateInput) return "-";
   const d = new Date(String(dateInput));
   if (Number.isNaN(d.getTime())) return "-";
@@ -372,15 +373,16 @@ export default function AdminProjectDashboardClient({
     });
   }, [projects, activeAssignmentsByTeknisi]);
 
-  const counts = useMemo(() => {
-    return {
+  const counts = useMemo(
+    () => ({
       ALL: enrichedProjects.length,
       AKTIF: enrichedProjects.filter((p) => p.category === "AKTIF").length,
       TIDAK_AKTIF: enrichedProjects.filter((p) => p.category === "TIDAK_AKTIF")
         .length,
       SELESAI: enrichedProjects.filter((p) => p.category === "SELESAI").length,
-    };
-  }, [enrichedProjects]);
+    }),
+    [enrichedProjects],
+  );
 
   const filteredAndSortedProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -680,6 +682,174 @@ export default function AdminProjectDashboardClient({
       });
     }
 
+    // ================= HISTORY LAPORAN PER TEKNISI / DIVISI =================
+    const allLaporan = [...(proj.laporanHarian ?? [])];
+
+    const getTime = (d: any) => {
+      const dt = new Date(d || 0);
+      return Number.isNaN(dt.getTime()) ? 0 : dt.getTime();
+    };
+
+    const getDayDiff = (startTime: number, currentTime: number) => {
+      if (!startTime || !currentTime) return 1;
+      const start = new Date(startTime);
+      const curr = new Date(currentTime);
+      start.setHours(0, 0, 0, 0);
+      curr.setHours(0, 0, 0, 0);
+      return (
+        Math.max(1, Math.floor((curr.getTime() - start.getTime()) / 86400000)) +
+        1
+      );
+    };
+
+    const laporanByTeknisi = new Map<string, any[]>();
+    for (const lap of allLaporan) {
+      const key = String(lap.teknisiId || lap.teknisi?.id || "unknown");
+      if (!laporanByTeknisi.has(key)) laporanByTeknisi.set(key, []);
+      laporanByTeknisi.get(key)!.push(lap);
+    }
+
+    const orderedGroups: {
+      teknisiNama: string;
+      divisiLabel: string;
+      username: string;
+      items: any[];
+    }[] = [];
+
+    for (const t of teknisiList) {
+      const key = String(t.teknisiId || t.teknisi?.id || "");
+      const items = laporanByTeknisi.get(key) || [];
+      if (items.length > 0) {
+        orderedGroups.push({
+          teknisiNama: t.teknisi?.nama || "-",
+          divisiLabel: String(
+            t.divisi || t.teknisi?.divisi || "-",
+          ).toUpperCase(),
+          username: t.teknisi?.username ? `@${t.teknisi.username}` : "-",
+          items,
+        });
+        laporanByTeknisi.delete(key);
+      }
+    }
+
+    laporanByTeknisi.forEach((items) => {
+      const first = items[0];
+      orderedGroups.push({
+        teknisiNama: first?.teknisi?.nama || "-",
+        divisiLabel: String(
+          first?.divisi || first?.teknisi?.divisi || "-",
+        ).toUpperCase(),
+        username: first?.teknisi?.username ? `@${first.teknisi.username}` : "-",
+        items,
+      });
+    });
+
+    let currentY = ((doc as any).lastAutoTable?.finalY || 170) + 10;
+
+    if (orderedGroups.length === 0) {
+      autoTable(doc, {
+        startY: currentY,
+        head: [["NO", "TANGGAL", "HARI KE-", "KETERANGAN"]],
+        body: [["-", "-", "-", "Belum ada history laporan pekerjaan."]],
+        styles: { fontSize: 8.5, cellPadding: 2.5 },
+        headStyles: {
+          fillColor: [80, 0, 16],
+          textColor: [255, 255, 255],
+          fontStyle: "bold",
+        },
+      });
+    } else {
+      orderedGroups.forEach((group, gIdx) => {
+        const sortedItems = [...group.items].sort(
+          (a: any, b: any) =>
+            getTime(a?.tanggalLaporan || a?.createdAt) -
+            getTime(b?.tanggalLaporan || b?.createdAt),
+        );
+
+        const startDateRaw =
+          sortedItems[0]?.tanggalLaporan || sortedItems[0]?.createdAt;
+        const startTime = getTime(startDateRaw);
+
+        if (currentY > 245) {
+          doc.addPage();
+          currentY = 18;
+        }
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(10.5);
+        doc.setTextColor(128, 0, 32);
+        doc.text(
+          `${gIdx + 1}. DIVISI ${group.divisiLabel} — ${group.teknisiNama} (${group.username})`,
+          14,
+          currentY,
+        );
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+        doc.setTextColor(80, 80, 80);
+        doc.text(
+          `Mulai Laporan: ${formatDateId(startDateRaw)}   |   Total Laporan: ${sortedItems.length} Hari`,
+          14,
+          currentY + 5,
+        );
+
+        const rows = sortedItems.map((lap: any, idx: number) => {
+          const lapTime = getTime(lap?.tanggalLaporan || lap?.createdAt);
+          const hariKe = getDayDiff(startTime, lapTime);
+
+          const completedDetails = (lap.detailPekerjaan ?? [])
+            .filter((d: any) => d.isCompleted)
+            .map(
+              (d: any) =>
+                d.masterPekerjaan?.namaTugas ||
+                d.masterPekerjaan?.nama ||
+                d.namaPekerjaan ||
+                "Pekerjaan",
+            );
+
+          const keterangan =
+            completedDetails.length > 0
+              ? completedDetails.join(", ")
+              : lap.catatanHarian || lap.catatan || lap.keterangan || "-";
+
+          return [
+            idx + 1,
+            formatDateId(lap.tanggalLaporan || lap.createdAt),
+            hariKe,
+            keterangan,
+          ];
+        });
+
+        autoTable(doc, {
+          startY: currentY + 8,
+          head: [["NO", "TANGGAL", "HARI KE-", "KETERANGAN"]],
+          body: rows,
+          styles: {
+            fontSize: 8.2,
+            cellPadding: 2.2,
+            textColor: [30, 30, 30],
+            valign: "top",
+          },
+          headStyles: {
+            fillColor: [128, 0, 32],
+            textColor: [255, 255, 255],
+            fontStyle: "bold",
+            halign: "center",
+          },
+          alternateRowStyles: {
+            fillColor: [250, 245, 246],
+          },
+          columnStyles: {
+            0: { halign: "center", cellWidth: 10 },
+            1: { halign: "center", cellWidth: 26 },
+            2: { halign: "center", cellWidth: 18, fontStyle: "bold" },
+          },
+        });
+
+        currentY = ((doc as any).lastAutoTable?.finalY || currentY + 20) + 12;
+      });
+    }
+
     const slug = String(proj.nama || "project")
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
@@ -703,12 +873,18 @@ export default function AdminProjectDashboardClient({
     const canComplete = isAktif && progress.total === 100;
     const isCompleting = completingProjectId === proj.id;
 
-    const gridColsClass =
-      progress.modules.length <= 1
-        ? "grid-cols-1"
-        : progress.modules.length === 2
-          ? "grid-cols-2"
-          : "grid-cols-3";
+    const displayedModules =
+      progress.modules.length > 0
+        ? progress.modules
+        : [
+            {
+              key: "DEFAULT",
+              label: "Modul Aktif",
+              progress: progress.total,
+              isCustom: false,
+              baseDivisi: "ELECTRICAL" as const,
+            },
+          ];
 
     return (
       <div
@@ -755,61 +931,77 @@ export default function AdminProjectDashboardClient({
           </p>
         </div>
 
-        {/* KOLOM 2 — AKUMULASI PROGRESS DINAMIS */}
-        <div className="flex-1 rounded-[20px] sm:rounded-[24px] border border-gray-100 bg-gray-50/70 p-3.5 sm:p-4">
-          <div className="space-y-2.5 sm:space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-gray-500">
-                Akumulasi Progress ({progress.modules.length || 1} Modul)
-              </span>
-              <span
-                className={`text-xs font-black ${
-                  isFullProgress ? "text-emerald-700" : "text-[#800020]"
+        {/* KOLOM 2 — AKUMULASI PROGRESS (STYLE MENGIKUTI DETAIL) */}
+        <div className="flex-1 rounded-[20px] sm:rounded-[24px] border border-gray-200/80 bg-white p-3.5 sm:p-4 shadow-2xs">
+          <div className="flex flex-col sm:flex-row items-stretch gap-3">
+            <div
+              className={`flex items-center gap-3 rounded-2xl border px-4 py-3 shrink-0 ${
+                isFullProgress
+                  ? "border-emerald-200/80 bg-emerald-50/70"
+                  : "border-rose-100 bg-rose-50/60"
+              }`}
+            >
+              <div
+                className={`flex h-9 w-9 items-center justify-center rounded-xl text-white shadow-xs ${
+                  isFullProgress ? "bg-emerald-600" : "bg-[#800020]"
                 }`}
               >
-                {progress.total}%
-              </span>
+                <CheckCircle2 className="h-4 w-4" />
+              </div>
+              <div>
+                <span className="block text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-gray-500">
+                  Total Akumulasi
+                </span>
+                <span
+                  className={`text-lg sm:text-xl font-black leading-tight ${
+                    isFullProgress ? "text-emerald-700" : "text-[#800020]"
+                  }`}
+                >
+                  {progress.total}%
+                </span>
+              </div>
             </div>
 
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-gray-200/80">
-              <div
-                className={`h-full rounded-full transition-all duration-700 ${
-                  isFullProgress
-                    ? "bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500"
-                    : "bg-gradient-to-r from-[#800020] via-[#950025] to-[#b00030]"
-                }`}
-                style={{ width: `${progress.total}%` }}
-              />
-            </div>
-
-            {progress.modules.length > 0 && (
-              <div
-                className={`grid ${gridColsClass} gap-2 border-t border-gray-200/60 pt-2.5 sm:pt-3`}
-              >
-                {progress.modules.map((mod) => (
-                  <div key={mod.key} className="space-y-1 min-w-0">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[9px] sm:text-[10px] font-semibold text-gray-500 truncate">
+            <div
+              className={`flex-1 grid gap-2.5 ${
+                displayedModules.length <= 1
+                  ? "grid-cols-1"
+                  : displayedModules.length === 2
+                    ? "grid-cols-1 sm:grid-cols-2"
+                    : "grid-cols-1 sm:grid-cols-3"
+              }`}
+            >
+              {displayedModules.map((mod) => {
+                const modDone = mod.progress >= 100 || isSelesai;
+                return (
+                  <div
+                    key={mod.key}
+                    className="flex flex-col justify-between rounded-2xl border border-gray-200/75 bg-gray-50/70 px-3.5 py-2.5 min-w-0"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide text-gray-700 truncate">
                         {mod.label}
                       </span>
-                      <span className="text-[9px] sm:text-[10px] font-black text-gray-800 shrink-0">
+                      <span
+                        className={`text-xs font-black shrink-0 ${
+                          modDone ? "text-emerald-700" : "text-[#800020]"
+                        }`}
+                      >
                         {mod.progress}%
                       </span>
                     </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-gray-200">
                       <div
-                        className={`h-full rounded-full ${
-                          mod.progress >= 100
-                            ? "bg-emerald-500"
-                            : "bg-[#800020]"
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          modDone ? "bg-emerald-600" : "bg-[#800020]"
                         }`}
-                        style={{ width: `${mod.progress}%` }}
+                        style={{ width: `${Math.min(100, mod.progress)}%` }}
                       />
                     </div>
                   </div>
-                ))}
-              </div>
-            )}
+                );
+              })}
+            </div>
           </div>
         </div>
 
