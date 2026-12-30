@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
+import { revalidatePath } from "next/cache";
 import {
   ArrowLeft,
   Save,
@@ -10,6 +11,10 @@ import {
   Fan,
   Zap,
   AlertCircle,
+  CheckSquare,
+  Layers,
+  Wind,
+  FolderPlus,
 } from "lucide-react";
 
 interface EditPageProps {
@@ -18,10 +23,110 @@ interface EditPageProps {
   }>;
 }
 
+interface ModuleOption {
+  key: string;
+  title: string;
+  subtitle: string;
+  division: "CAGES" | "VENTILASI" | "ELECTRICAL";
+  subKategoriValue: string;
+  isCustom: boolean;
+}
+
+const BASE_MODULE_OPTIONS: ModuleOption[] = [
+  {
+    key: "CAGES",
+    title: "Cages (Kandang)",
+    subtitle: "Pemasangan kandang • Tim CAGES",
+    division: "CAGES",
+    subKategoriValue: "CAGES",
+    isCustom: false,
+  },
+  {
+    key: "ELECTRICAL",
+    title: "Electrical",
+    subtitle: "Instalasi listrik & panel • Tim ELECTRICAL",
+    division: "ELECTRICAL",
+    subKategoriValue: "ELECTRICAL",
+    isCustom: false,
+  },
+  {
+    key: "VENTILASI_KIPAS",
+    title: "Ventilasi: Kipas",
+    subtitle: "Pemasangan kipas • Tim VENTILASI",
+    division: "VENTILASI",
+    subKategoriValue: "KIPAS",
+    isCustom: false,
+  },
+  {
+    key: "VENTILASI_COOLING_PAD",
+    title: "Ventilasi: Cooling Pad",
+    subtitle: "Instalasi cooling pad • Tim VENTILASI",
+    division: "VENTILASI",
+    subKategoriValue: "COOLING_PAD",
+    isCustom: false,
+  },
+  {
+    key: "VENTILASI_CURTAIN",
+    title: "Ventilasi: Curtain",
+    subtitle: "Pemasangan curtain • Tim VENTILASI",
+    division: "VENTILASI",
+    subKategoriValue: "CURTAIN",
+    isCustom: false,
+  },
+  {
+    key: "VENTILASI_DEFLECTOR",
+    title: "Ventilasi: Deflector",
+    subtitle: "Pemasangan deflector • Tim VENTILASI",
+    division: "VENTILASI",
+    subKategoriValue: "DEFLECTOR",
+    isCustom: false,
+  },
+];
+
+function normalizeKey(raw: string): string {
+  return raw
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+function toDateInputValue(value: unknown): string {
+  if (!value) return "";
+  const d = new Date(String(value));
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toISOString().slice(0, 10);
+}
+
+function detectModuleKey(task: any): string {
+  const sub = String(task?.subKategori ?? "")
+    .trim()
+    .toUpperCase();
+  const kat = String(task?.kategori ?? "")
+    .trim()
+    .toUpperCase();
+
+  if (sub.startsWith("CAT:")) {
+    const parts = sub.split(":").filter(Boolean);
+    const catName = parts[1] || "CUSTOM";
+    return `CAT_${normalizeKey(catName)}`;
+  }
+
+  if (sub.includes("KIPAS") || kat.includes("KIPAS")) return "VENTILASI_KIPAS";
+  if (sub.includes("COOLING") || kat.includes("COOLING"))
+    return "VENTILASI_COOLING_PAD";
+  if (sub.includes("CURTAIN") || kat.includes("CURTAIN"))
+    return "VENTILASI_CURTAIN";
+  if (sub.includes("DEFLECTOR") || kat.includes("DEFLECTOR"))
+    return "VENTILASI_DEFLECTOR";
+  if (kat.includes("VENT")) return "VENTILASI_KIPAS";
+  if (kat.includes("ELEC")) return "ELECTRICAL";
+  return "CAGES";
+}
+
 export default async function EditProjectPage({ params }: EditPageProps) {
   const { id } = await params;
 
-  // 1. Ambil data project beserta relasinya dari database
   const project = await db.project.findUnique({
     where: { id },
     include: {
@@ -34,7 +139,91 @@ export default async function EditProjectPage({ params }: EditPageProps) {
     notFound();
   }
 
-  // Ambil daftar teknisi dari tabel user beserta informasi penugasan project aktif lainnya
+  // Ambil master pekerjaan global untuk memunculkan kategori custom (CAT:<NAMA>)
+  let customModuleOptions: ModuleOption[] = [];
+  try {
+    const masterTasks = await (db as any).masterPekerjaan?.findMany?.({
+      orderBy: { namaTugas: "asc" },
+    });
+
+    const seenCustom = new Map<string, ModuleOption>();
+    const allTasks = [
+      ...(masterTasks || []),
+      ...(project.masterPekerjaan || []),
+    ];
+
+    for (const t of allTasks) {
+      const sub = String(t?.subKategori ?? "").trim();
+      if (!sub.toUpperCase().startsWith("CAT:")) continue;
+
+      const rawParts = sub.split(":").filter(Boolean);
+      const rawName = (rawParts[1] || "CUSTOM").trim();
+      const normName = normalizeKey(rawName);
+      if (!normName) continue;
+
+      const key = `CAT_${normName}`;
+      if (seenCustom.has(key)) continue;
+
+      const divRaw = String(t?.kategori ?? "CAGES").toUpperCase();
+      const division: "CAGES" | "VENTILASI" | "ELECTRICAL" = divRaw.includes(
+        "ELEC",
+      )
+        ? "ELECTRICAL"
+        : divRaw.includes("VENT")
+          ? "VENTILASI"
+          : "CAGES";
+
+      const taskCount = Number(rawParts[2]) || 1;
+      seenCustom.set(key, {
+        key,
+        title: rawName.replace(/_/g, " "),
+        subtitle: `Master pekerjaan (${taskCount} tugas) • Tim ${division}`,
+        division,
+        subKategoriValue: `CAT:${normName}`,
+        isCustom: true,
+      });
+    }
+
+    customModuleOptions = Array.from(seenCustom.values());
+  } catch (err) {
+    console.log("Gagal memuat kategori custom masterPekerjaan:", err);
+  }
+
+  const allModuleOptions: ModuleOption[] = [
+    ...BASE_MODULE_OPTIONS,
+    ...customModuleOptions,
+  ];
+
+  // Prepopulate data modul aktif dari project.masterPekerjaan
+  const existingModuleState = new Map<
+    string,
+    { checked: boolean; targetDays: number; startDate: string }
+  >();
+
+  for (const task of project.masterPekerjaan || []) {
+    const key = detectModuleKey(task);
+    const existing = existingModuleState.get(key);
+    const targetDays =
+      Number((task as any).targetHari || (task as any).estimasiHari) ||
+      project.targetHari ||
+      5;
+    const startDate =
+      toDateInputValue(
+        (task as any).tanggalMulai || (task as any).mulaiTanggal,
+      ) || toDateInputValue((project as any).tanggalMulai);
+
+    if (!existing) {
+      existingModuleState.set(key, {
+        checked: true,
+        targetDays,
+        startDate,
+      });
+    } else if (!existing.startDate && startDate) {
+      existing.startDate = startDate;
+    }
+  }
+
+  // Ambil daftar teknisi beserta penugasan di project aktif lain
   let allTeknisi: Array<{
     id: string;
     nama?: string;
@@ -69,7 +258,7 @@ export default async function EditProjectPage({ params }: EditPageProps) {
         return {
           id: u.id,
           nama: u.nama,
-          divisi: (u as any).divisi || (u as any).spesialisasi, // Perbaikan error TypeScript
+          divisi: (u as any).divisi || (u as any).spesialisasi,
           activeProjects: assignments,
         };
       }),
@@ -80,23 +269,46 @@ export default async function EditProjectPage({ params }: EditPageProps) {
     console.log("Gagal mengambil data teknisi:", err);
   }
 
-  // 2. Server Action untuk menyimpan perubahan data edit
   async function updateProjectAction(formData: FormData) {
     "use server";
 
-    const nama = formData.get("nama") as string;
-    const quotationNumber = formData.get("quotationNumber") as string;
-    const lokasi = formData.get("lokasi") as string;
-    const lokasiDetail = formData.get("lokasiDetail") as string;
-    const status = formData.get("status") as string;
-    const targetHari = parseInt(formData.get("targetHari") as string) || 1;
-    const tipe = formData.get("tipe") as string;
-    const qty = (formData.get("qty") as string) || "1";
-    const drawingPdfUrl = formData.get("drawingPdfUrl") as string;
-    const mplkPdfUrl = formData.get("mplkPdfUrl") as string;
-    const keterangan = formData.get("keterangan") as string;
+    const nama = String(formData.get("nama") || "").trim();
+    const quotationNumber = String(
+      formData.get("quotationNumber") || "",
+    ).trim();
+    const lokasi = String(formData.get("lokasi") || "").trim();
+    const lokasiDetail = String(formData.get("lokasiDetail") || "").trim();
+    const status = String(formData.get("status") || "Aktif").trim();
+    const targetHari =
+      parseInt(String(formData.get("targetHari") || "1"), 10) || 1;
+    const tipe = String(formData.get("tipe") || "").trim();
+    const qty = String(formData.get("qty") || "1").trim() || "1";
+    const drawingPdfUrl = String(formData.get("drawingPdfUrl") || "").trim();
+    const mplkPdfUrl = String(formData.get("mplkPdfUrl") || "").trim();
+    const keterangan = String(formData.get("keterangan") || "").trim();
 
     const divisions = ["CAGES", "VENTILASI", "ELECTRICAL"];
+
+    const selectedModules = allModuleOptions
+      .filter((mod) => formData.get(`mod_${mod.key}`) === "on")
+      .map((mod) => {
+        const rawDays = Number(formData.get(`mod_days_${mod.key}`));
+        const targetDays =
+          Number.isFinite(rawDays) && rawDays > 0
+            ? Math.round(rawDays)
+            : targetHari;
+        const startDateStr = String(
+          formData.get(`mod_start_${mod.key}`) || "",
+        ).trim();
+        const startDate = startDateStr ? new Date(startDateStr) : null;
+
+        return {
+          ...mod,
+          targetDays,
+          startDate:
+            startDate && !Number.isNaN(startDate.getTime()) ? startDate : null,
+        };
+      });
 
     await db.$transaction(async (tx) => {
       await tx.project.update({
@@ -116,6 +328,7 @@ export default async function EditProjectPage({ params }: EditPageProps) {
         },
       });
 
+      // Sinkronisasi tim teknisi per divisi
       try {
         // @ts-ignore
         if (tx.projectTechnician) {
@@ -141,12 +354,38 @@ export default async function EditProjectPage({ params }: EditPageProps) {
       } catch (err) {
         console.log("Error updating projectTechnician:", err);
       }
+
+      // Sinkronisasi kategori & modul pekerjaan aktif project
+      try {
+        const txAny = tx as any;
+        const moduleRel =
+          txAny.projectMasterPekerjaan || txAny.masterPekerjaanProject;
+
+        if (moduleRel) {
+          await moduleRel.deleteMany({ where: { projectId: id } });
+
+          for (const mod of selectedModules) {
+            await moduleRel.create({
+              data: {
+                projectId: id,
+                kategori: mod.division,
+                subKategori: mod.subKategoriValue,
+                targetHari: mod.targetDays,
+                tanggalMulai: mod.startDate,
+              },
+            });
+          }
+        }
+      } catch (err) {
+        console.log("Error updating project modules:", err);
+      }
     });
 
+    revalidatePath("/admin/project");
+    revalidatePath(`/admin/project/${id}`);
     redirect(`/admin/project/${id}`);
   }
 
-  // Konfigurasi tampilan untuk masing-masing divisi
   const divisionConfig = [
     {
       key: "CAGES",
@@ -171,6 +410,13 @@ export default async function EditProjectPage({ params }: EditPageProps) {
     },
   ];
 
+  const getModuleIcon = (mod: ModuleOption) => {
+    if (mod.isCustom) return FolderPlus;
+    if (mod.key === "ELECTRICAL") return Zap;
+    if (mod.key === "CAGES") return Layers;
+    return Wind;
+  };
+
   return (
     <div className="p-6 md:p-10 space-y-8 bg-gray-50 min-h-screen text-gray-800">
       {/* HEADER */}
@@ -184,8 +430,8 @@ export default async function EditProjectPage({ params }: EditPageProps) {
           </Link>
           <h1 className="text-2xl font-black text-gray-900">Edit Project</h1>
           <p className="text-xs text-gray-500">
-            Perbarui informasi utama, tim teknisi, serta target pekerjaan
-            project.
+            Perbarui informasi utama, tim teknisi, kategori/modul aktif, serta
+            target pekerjaan project.
           </p>
         </div>
       </div>
@@ -300,7 +546,7 @@ export default async function EditProjectPage({ params }: EditPageProps) {
                 name="qty"
                 defaultValue={project.qty ?? ""}
                 required
-                className="..."
+                className="w-full text-xs p-3 rounded-2xl border border-gray-200 bg-gray-50/50 focus:bg-white focus:border-[#800020] outline-none transition-all font-medium"
               />
             </div>
 
@@ -376,7 +622,6 @@ export default async function EditProjectPage({ params }: EditPageProps) {
                   className="bg-white rounded-3xl border border-gray-200 shadow-sm overflow-hidden flex flex-col justify-between"
                 >
                   <div>
-                    {/* Header Kartu Divisi */}
                     <div className="p-5 border-b border-gray-100 flex items-center justify-between">
                       <div className="flex items-center gap-3">
                         <div
@@ -395,7 +640,6 @@ export default async function EditProjectPage({ params }: EditPageProps) {
                       </div>
                     </div>
 
-                    {/* Daftar Teknisi Spesifik Divisi Ini */}
                     <div className="p-5 space-y-4">
                       <div className="text-xs font-bold text-gray-700 uppercase tracking-wider flex items-center gap-1.5">
                         <Users className="h-3.5 w-3.5 text-[#800020]" /> Teknisi
@@ -409,7 +653,6 @@ export default async function EditProjectPage({ params }: EditPageProps) {
                         </p>
                       ) : (
                         <>
-                          {/* Teknisi Available */}
                           {availableTechnicians.length > 0 && (
                             <div className="space-y-2.5">
                               {availableTechnicians.map((tech) => {
@@ -445,7 +688,6 @@ export default async function EditProjectPage({ params }: EditPageProps) {
                             </div>
                           )}
 
-                          {/* Teknisi Sibuk di Project Lain */}
                           {busyTechnicians.length > 0 && (
                             <div className="pt-3 border-t border-gray-100 space-y-2.5">
                               <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
@@ -485,11 +727,92 @@ export default async function EditProjectPage({ params }: EditPageProps) {
                     </div>
                   </div>
 
-                  {/* Footer Kartu Divisi */}
                   <div className="p-4 bg-gray-50/50 border-t border-gray-100 text-center">
                     <span className="text-[11px] font-bold text-gray-500">
                       Spesialisasi Divisi {div.title}
                     </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* BAGIAN 3: KATEGORI & MODUL PEKERJAAN (DEADLINE & TANGGAL MULAI) */}
+        <div className="bg-white p-6 md:p-8 rounded-3xl border border-gray-200 shadow-sm space-y-5">
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 rounded-2xl bg-rose-50 text-[#800020] border border-rose-100 shrink-0">
+              <CheckSquare className="h-5 w-5" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-sm font-black text-gray-900 uppercase tracking-wider">
+                Kategori &amp; Modul Pekerjaan (Deadline &amp; Tanggal Mulai)
+              </h3>
+              <p className="text-xs text-gray-500">
+                Centang kategori yang dibutuhkan untuk membuka akses teknisi
+                sesuai divisi. Detail laporan &amp; akumulasi akan mengikuti
+                modul yang dipilih.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {allModuleOptions.map((mod) => {
+              const IconMod = getModuleIcon(mod);
+              const saved = existingModuleState.get(mod.key);
+
+              return (
+                <div
+                  key={mod.key}
+                  className="rounded-2xl border border-gray-200 bg-gray-50/40 p-4 space-y-3.5 hover:border-rose-200 transition-colors"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2.5 rounded-xl bg-rose-50 text-[#800020] border border-rose-100 shrink-0">
+                        <IconMod className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-black text-gray-900 truncate">
+                          {mod.title}
+                        </p>
+                        <p className="text-[11px] text-gray-500 truncate">
+                          {mod.subtitle}
+                        </p>
+                      </div>
+                    </div>
+
+                    <input
+                      type="checkbox"
+                      name={`mod_${mod.key}`}
+                      defaultChecked={Boolean(saved?.checked)}
+                      className="mt-1 h-4 w-4 rounded border-gray-300 text-[#800020] focus:ring-[#800020] cursor-pointer shrink-0"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 pt-2 border-t border-gray-200/70">
+                    <div>
+                      <label className="block text-[10px] font-bold text-gray-500 mb-1">
+                        Target (Days)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        name={`mod_days_${mod.key}`}
+                        defaultValue={saved?.targetDays ?? 5}
+                        className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-800 outline-none focus:border-[#800020]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-gray-500 mb-1">
+                        Mulai tanggal
+                      </label>
+                      <input
+                        type="date"
+                        name={`mod_start_${mod.key}`}
+                        defaultValue={saved?.startDate ?? ""}
+                        className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-800 outline-none focus:border-[#800020]"
+                      />
+                    </div>
                   </div>
                 </div>
               );
@@ -507,7 +830,7 @@ export default async function EditProjectPage({ params }: EditPageProps) {
           </Link>
           <button
             type="submit"
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl text-xs font-extrabold text-white bg-[#800020] hover:bg-rose-950 transition-all shadow-md"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl text-xs font-extrabold text-white bg-[#800020] hover:bg-rose-950 transition-all shadow-md cursor-pointer"
           >
             <Save className="h-4 w-4" /> Simpan Perubahan
           </button>
