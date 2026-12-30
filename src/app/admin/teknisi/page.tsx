@@ -49,20 +49,28 @@ export default async function DaftarTeknisiPage() {
   }
 
   const dataTeknisi: TeknisiItem[] = teknisiList.map((t: any) => {
-    const activeAssignment =
-      t.projectAssignments?.find(
-        (pa: any) => pa?.project?.status === "Aktif",
-      ) ||
-      t.projectAssignments?.[0] ||
-      null;
+    // Ambil HANYA assignment pada project yang benar-benar masih "Aktif"
+    const activeAssignments = (t.projectAssignments ?? []).filter(
+      (pa: any) => String(pa?.project?.status ?? "").toLowerCase() === "aktif",
+    );
 
+    const activeAssignment = activeAssignments[0] || null;
     const project = activeAssignment?.project || null;
+
+    // Kumpulkan semua nama project aktif (jika teknisi punya >1 project aktif)
+    const activeProjectNames = Array.from(
+      new Set(
+        activeAssignments
+          .map((pa: any) => String(pa?.project?.nama ?? "").trim())
+          .filter(Boolean),
+      ),
+    );
 
     let statusLabel: TeknisiItem["status"] = "Standby";
 
     if (t.status === "TIDAK_AKTIF" || t.isAktif === false) {
       statusLabel = "Tidak Aktif";
-    } else if (activeAssignment && project?.status === "Aktif") {
+    } else if (activeAssignment && project) {
       statusLabel = "Aktif";
     }
 
@@ -74,7 +82,10 @@ export default async function DaftarTeknisiPage() {
       foto: t.foto || null,
       divisi: String(t.divisi || activeAssignment?.divisi || "Umum").trim(),
       jabatan: t.jabatan || "Teknisi",
-      projectNama: project?.nama || "Belum ada project",
+      projectNama:
+        activeProjectNames.length > 0
+          ? activeProjectNames.join(", ")
+          : "Belum ada project",
       projectLokasi: project?.lokasi || "-",
       status: statusLabel,
     };
