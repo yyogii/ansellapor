@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { submitLaporanHarian, type SubmitLaporanWaData } from "./actions";
 import { buildWaLaporanText } from "@/lib/format-wa";
 import {
@@ -17,6 +17,8 @@ import {
   ExternalLink,
   Share2,
   Image as ImageIcon,
+  Trash2,
+  X,
 } from "lucide-react";
 
 interface InputLaporanFormClientProps {
@@ -131,12 +133,78 @@ export default function InputLaporanFormClient({
 }: InputLaporanFormClientProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusLabel, setStatusLabel] = useState("Mengirim Laporan...");
-  const [selectedPhotoCount, setSelectedPhotoCount] = useState(0);
+  const [selectedPhotos, setSelectedPhotos] = useState<File[]>([]);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [waData, setWaData] = useState<SubmitLaporanWaData | null>(null);
   const [copiedWa, setCopiedWa] = useState(false);
   const [sharingPhotos, setSharingPhotos] = useState(false);
+  const [tanggalLaporan, setTanggalLaporan] = useState(formattedDefaultDate);
+  const [formResetKey, setFormResetKey] = useState(0);
+
+  const photoPreviewUrls = useMemo(
+    () => selectedPhotos.map((file) => URL.createObjectURL(file)),
+    [selectedPhotos],
+  );
+
+  useEffect(() => {
+    return () => {
+      photoPreviewUrls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [photoPreviewUrls]);
+
+  // Saat pindah project dari switcher/dropdown, langsung reset state lokal tanpa loading screen
+  useEffect(() => {
+    setErrorMessage("");
+    setSelectedPhotos([]);
+    setShowSuccessModal(false);
+    setWaData(null);
+    setCopiedWa(false);
+    setTanggalLaporan(formattedDefaultDate);
+    setFormResetKey((prev) => prev + 1);
+  }, [selectedProjectId, formattedDefaultDate]);
+
+  function handleAddPhotos(filesList: FileList | null) {
+    if (!filesList || filesList.length === 0) return;
+
+    const incoming = Array.from(filesList).filter(
+      (f) => f && f.type.startsWith("image/") && f.size > 0,
+    );
+
+    if (incoming.length === 0) {
+      setErrorMessage("File lampiran harus berupa gambar.");
+      return;
+    }
+
+    setSelectedPhotos((prev) => {
+      const merged = [...prev];
+      for (const file of incoming) {
+        const isDuplicate = merged.some(
+          (existing) =>
+            existing.name === file.name &&
+            existing.size === file.size &&
+            existing.lastModified === file.lastModified,
+        );
+        if (!isDuplicate) {
+          merged.push(file);
+        }
+      }
+
+      if (merged.length > MAX_PHOTOS_PER_REPORT) {
+        setErrorMessage(
+          `Maksimal ${MAX_PHOTOS_PER_REPORT} foto per laporan. Kelebihan foto tidak ditambahkan.`,
+        );
+        return merged.slice(0, MAX_PHOTOS_PER_REPORT);
+      }
+
+      setErrorMessage("");
+      return merged;
+    });
+  }
+
+  function handleRemovePhoto(indexToRemove: number) {
+    setSelectedPhotos((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+  }
 
   const waTemplateText = useMemo(() => {
     if (!waData) return "";
@@ -233,10 +301,9 @@ export default function InputLaporanFormClient({
 
     const formEl = event.currentTarget;
     const formData = new FormData(formEl);
+    formData.set("projectId", selectedProjectId || "");
 
-    const rawFotos = (formData.getAll("fotoDokumentasi") as File[]).filter(
-      (f) => f && typeof f.size === "number" && f.size > 0,
-    );
+    const rawFotos = selectedPhotos;
 
     if (rawFotos.length > MAX_PHOTOS_PER_REPORT) {
       setIsSubmitting(false);
@@ -246,9 +313,10 @@ export default function InputLaporanFormClient({
       return;
     }
 
+    formData.delete("fotoDokumentasi");
+
     if (rawFotos.length > 0) {
       setStatusLabel(`Mengompres ${rawFotos.length} foto...`);
-      formData.delete("fotoDokumentasi");
 
       const compressedFiles = await Promise.all(
         rawFotos.map((file) => compressImageFile(file)),
@@ -265,14 +333,14 @@ export default function InputLaporanFormClient({
     setIsSubmitting(false);
 
     if (result.success) {
+      setSelectedPhotos([]);
       setWaData({
         whatsappGroupUrl: result.whatsappGroupUrl ?? null,
         projectNama: result.projectNama ?? "Project",
         fotoUrls: result.fotoUrls ?? [],
         waPayload: result.waPayload ?? {
           divisi: divisiName,
-          tanggalLaporan:
-            (formData.get("tanggal") as string) || formattedDefaultDate,
+          tanggalLaporan: (formData.get("tanggal") as string) || tanggalLaporan,
           jumlahTenagaBantu:
             parseInt((formData.get("jumlahHelper") as string) || "0", 10) || 0,
           pekerjaan: [],
@@ -414,7 +482,11 @@ export default function InputLaporanFormClient({
       )}
 
       {/* FORM UTAMA */}
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form
+        key={`${selectedProjectId}-${formResetKey}`}
+        onSubmit={handleSubmit}
+        className="space-y-6"
+      >
         <input type="hidden" name="projectId" value={selectedProjectId || ""} />
 
         {/* PESAN WARNING JIKA DOUBLE DATE ATAU ERROR */}
@@ -440,7 +512,8 @@ export default function InputLaporanFormClient({
               <input
                 type="date"
                 name="tanggal"
-                defaultValue={formattedDefaultDate}
+                value={tanggalLaporan}
+                onChange={(e) => setTanggalLaporan(e.target.value)}
                 required
                 max={new Date().toISOString().split("T")[0]}
                 className="w-full bg-gray-50/50 border border-gray-200 rounded-2xl px-4 py-3 text-sm text-gray-800 focus:bg-white focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition outline-none"
@@ -630,22 +703,66 @@ export default function InputLaporanFormClient({
             </span>
           </div>
 
-          <div className="border-2 border-dashed border-gray-200 hover:border-[#800020]/40 rounded-3xl p-8 text-center bg-gray-50/50 hover:bg-gray-50 transition-all group">
+          <div className="border-2 border-dashed border-gray-200 hover:border-[#800020]/40 rounded-3xl p-6 sm:p-8 text-center bg-gray-50/50 hover:bg-gray-50 transition-all group">
             <input
               type="file"
               name="fotoDokumentasi"
               accept="image/*"
               multiple
-              onChange={(e) =>
-                setSelectedPhotoCount(e.target.files?.length ?? 0)
-              }
-              className="w-full text-xs text-gray-500 file:mr-4 file:py-2.5 file:px-5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#800020]/10 file:text-[#800020] hover:file:bg-[#800020]/20 cursor-pointer"
+              disabled={selectedPhotos.length >= MAX_PHOTOS_PER_REPORT}
+              onChange={(e) => {
+                handleAddPhotos(e.target.files);
+                e.currentTarget.value = "";
+              }}
+              className="w-full text-xs text-gray-500 file:mr-4 file:py-2.5 file:px-5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#800020]/10 file:text-[#800020] hover:file:bg-[#800020]/20 cursor-pointer disabled:opacity-50"
             />
             <p className="mt-2.5 text-[11px] text-gray-400">
-              {selectedPhotoCount > 0
-                ? `${selectedPhotoCount} foto dipilih — otomatis dikompres (maks ${MAX_DIMENSION}px, kualitas 80%) saat kirim.`
+              {selectedPhotos.length > 0
+                ? `${selectedPhotos.length}/${MAX_PHOTOS_PER_REPORT} foto dipilih — bisa pilih lagi untuk menambah, otomatis dikompres (maks ${MAX_DIMENSION}px, kualitas 80%) saat kirim.`
                 : `Foto otomatis dikompres (maks ${MAX_DIMENSION}px, kualitas 80%) agar tetap tajam & cepat terupload.`}
             </p>
+
+            {photoPreviewUrls.length > 0 && (
+              <div className="mt-5 text-left space-y-2.5">
+                <div className="flex items-center justify-between text-[11px] text-gray-600">
+                  <span className="font-bold">
+                    Daftar Lampiran ({photoPreviewUrls.length}/
+                    {MAX_PHOTOS_PER_REPORT})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPhotos([])}
+                    className="inline-flex items-center gap-1 text-[#800020] font-bold hover:underline cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Bersihkan Semua
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {photoPreviewUrls.map((url, idx) => (
+                    <div
+                      key={`${selectedPhotos[idx]?.name}-${selectedPhotos[idx]?.lastModified}-${idx}`}
+                      className="relative rounded-2xl overflow-hidden border border-gray-200 aspect-square bg-gray-100 shadow-xs"
+                    >
+                      <img
+                        src={url}
+                        alt={`Preview ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePhoto(idx)}
+                        aria-label={`Hapus foto ${idx + 1}`}
+                        className="absolute top-2 right-2 bg-black/75 hover:bg-black text-white p-1.5 rounded-xl transition cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

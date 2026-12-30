@@ -1,19 +1,22 @@
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import {
-  FileSpreadsheet,
-  Calendar,
-  ChevronDown,
-  MessageSquare,
-} from "lucide-react";
+import { FileSpreadsheet, Calendar, MessageSquare } from "lucide-react";
 import { redirect } from "next/navigation";
 import InputLaporanFormClient from "./InputLaporanFormClient";
+import ProjectSwitcherClient from "./ProjectSwitcherClient";
+
+export const dynamic = "force-dynamic";
+
+const VALID_KATEGORI = ["ELECTRICAL", "CAGES", "VENTILASI"] as const;
+type ValidKategori = (typeof VALID_KATEGORI)[number];
 
 export default async function InputLaporanPage({
   searchParams,
 }: {
-  searchParams: { projectId?: string };
+  searchParams: Promise<{ projectId?: string }> | { projectId?: string };
 }) {
+  const resolvedSearchParams = await Promise.resolve(searchParams);
+
   const session = await getSession();
   if (!session) redirect("/login");
   const sessionData = session as any;
@@ -39,17 +42,33 @@ export default async function InputLaporanPage({
     console.error("Gagal ambil project teknisi:", err);
   }
 
-  const selectedProjectId = searchParams.projectId || myProjects[0]?.id;
+  const requestedProjectId = resolvedSearchParams?.projectId;
+  const isRequestedValid = myProjects.some(
+    (p: any) => p.id === requestedProjectId,
+  );
+  const selectedProjectId = isRequestedValid
+    ? requestedProjectId!
+    : myProjects[0]?.id || "";
+
   const selectedProject = myProjects.find(
     (p: any) => p.id === selectedProjectId,
   );
+
+  const rawDivisi = String(sessionData?.divisi ?? "")
+    .trim()
+    .toUpperCase();
+  const kategoriFilter: ValidKategori | undefined = VALID_KATEGORI.includes(
+    rawDivisi as ValidKategori,
+  )
+    ? (rawDivisi as ValidKategori)
+    : undefined;
 
   try {
     if (selectedProjectId) {
       masterPekerjaan = await db.masterPekerjaanProject.findMany({
         where: {
           projectId: selectedProjectId,
-          ...(session?.divisi ? { kategori: session.divisi as any } : {}),
+          ...(kategoriFilter ? { kategori: kategoriFilter } : {}),
         },
         orderBy: { subKategori: "asc" },
       });
@@ -120,17 +139,15 @@ export default async function InputLaporanPage({
     return acc;
   }, {});
 
-  async function handleProjectChange(formData: FormData) {
-    "use server";
-    const newProjectId = formData.get("projectIdDisplay");
-    redirect(`/dashboard/input?projectId=${newProjectId}`);
-  }
+  const projectOptions = myProjects.map((p: any) => ({
+    id: String(p.id),
+    label: String(p.namaProject || p.nama || p.id),
+  }));
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-16 px-4 sm:px-6">
       {/* HEADER UTAMA - MAROON MOTIF PROFESIONAL & INTERAKTIF */}
       <div className="group relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#800020] via-[#6e001b] to-[#4a0013] p-6 sm:p-8 text-white shadow-[0_20px_50px_rgba(128,0,32,0.25)] border border-rose-500/20 transition-all duration-500 hover:shadow-[0_25px_60px_rgba(128,0,32,0.35)] hover:border-rose-400/40">
-        {/* Motif Aksen Background Geometric / Pattern Subtle */}
         <div
           className="absolute inset-0 opacity-15 pointer-events-none mix-blend-overlay"
           style={{
@@ -139,16 +156,13 @@ export default async function InputLaporanPage({
           }}
         />
 
-        {/* Dynamic Glow Orbs (Efek Aksen Cahaya Latar Belakang) */}
         <div className="absolute -right-12 -top-12 w-64 h-64 bg-rose-500/20 rounded-full blur-3xl pointer-events-none group-hover:bg-rose-500/30 transition-all duration-700" />
         <div className="absolute left-1/3 -bottom-16 w-48 h-48 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
         <div className="absolute -left-10 -top-10 w-40 h-40 bg-white/10 rounded-full blur-xl pointer-events-none" />
 
-        {/* Pola Linier Diagonal Transparan */}
         <div className="absolute inset-0 bg-[linear-gradient(115deg,transparent_40%,rgba(255,255,255,0.05)_45%,rgba(255,255,255,0.1)_50%,transparent_55%)] pointer-events-none group-hover:translate-x-full transition-transform duration-1000 ease-out" />
 
         <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-          {/* SISI KIRI: Icon & Judul Halaman */}
           <div className="flex items-center gap-4 sm:gap-5">
             <div className="relative">
               <div className="p-3.5 sm:p-4 bg-white/10 backdrop-blur-md text-white rounded-2xl border border-white/20 shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)] transition-transform duration-300 group-hover:scale-105 group-hover:bg-white/15">
@@ -171,7 +185,6 @@ export default async function InputLaporanPage({
             </div>
           </div>
 
-          {/* SISI KANAN: Badge Progress Glassmorphism Interaktif */}
           <div className="bg-black/20 backdrop-blur-xl border border-white/15 px-5 py-3.5 rounded-2xl flex items-center gap-5 shadow-inner transition-all duration-300 group-hover:border-white/25 group-hover:bg-black/25 w-full sm:w-auto justify-between sm:justify-start">
             <div className="text-left">
               <div className="text-[10px] uppercase tracking-wider font-extrabold text-rose-200/90 flex items-center gap-1">
@@ -222,37 +235,10 @@ export default async function InputLaporanPage({
           )}
         </div>
 
-        <form
-          action={handleProjectChange}
-          className="flex flex-col sm:flex-row gap-3 items-end"
-        >
-          <div className="w-full flex-1">
-            <label className="block text-xs font-semibold text-gray-600 mb-1.5">
-              Project Anda
-            </label>
-            <div className="relative">
-              <select
-                name="projectIdDisplay"
-                defaultValue={selectedProjectId}
-                required
-                className="w-full bg-gray-50/50 border border-gray-200 rounded-2xl px-4 py-3 text-sm text-gray-800 focus:bg-white focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020] transition outline-none cursor-pointer appearance-none"
-              >
-                {myProjects.map((p: any) => (
-                  <option key={p.id} value={p.id}>
-                    {p.namaProject || p.nama || p.id}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="absolute right-4 top-3.5 w-4 h-4 text-gray-400 pointer-events-none" />
-            </div>
-          </div>
-          <button
-            type="submit"
-            className="w-full sm:w-auto bg-gray-100 hover:bg-gray-200 text-gray-700 px-6 py-3 rounded-2xl text-xs font-bold transition shrink-0 shadow-sm active:scale-95"
-          >
-            Muat Project
-          </button>
-        </form>
+        <ProjectSwitcherClient
+          projects={projectOptions}
+          selectedProjectId={selectedProjectId}
+        />
       </div>
 
       {/* Form Client Interaktif dengan fitur Pop-up & Animasi */}
