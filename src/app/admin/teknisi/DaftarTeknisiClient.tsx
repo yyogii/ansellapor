@@ -22,6 +22,7 @@ import {
   Phone,
   User,
   X,
+  Search,
 } from "lucide-react";
 
 export interface TeknisiItem {
@@ -77,6 +78,7 @@ export default function DaftarTeknisiClient({
   totalStandby = 0,
   totalTidakAktif = 0,
 }: DaftarTeknisiClientProps) {
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedDivisi, setSelectedDivisi] = useState("ALL");
   const [selectedJabatan, setSelectedJabatan] = useState("ALL");
   const [selectedProject, setSelectedProject] = useState("ALL");
@@ -103,12 +105,24 @@ export default function DaftarTeknisiClient({
   }, [teknisiList]);
 
   const filteredAndSortedTeknisi = useMemo(() => {
+    const normalizedQuery = searchQuery.trim().toLowerCase();
     const targetProjectNama =
       selectedProject !== "ALL"
         ? listProjectDb.find((p) => p.id === selectedProject)?.nama || ""
         : "";
 
     const filtered = teknisiList.filter((t) => {
+      if (normalizedQuery) {
+        const haystack = [t.nama, t.username, t.noHp, t.projectNama]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+
+        if (!haystack.includes(normalizedQuery)) {
+          return false;
+        }
+      }
+
       if (
         selectedDivisi !== "ALL" &&
         t.divisi.toUpperCase() !== selectedDivisi.toUpperCase()
@@ -146,6 +160,7 @@ export default function DaftarTeknisiClient({
     });
   }, [
     teknisiList,
+    searchQuery,
     selectedDivisi,
     selectedJabatan,
     selectedProject,
@@ -156,6 +171,7 @@ export default function DaftarTeknisiClient({
   ]);
 
   const handleResetFilter = () => {
+    setSearchQuery("");
     setSelectedDivisi("ALL");
     setSelectedJabatan("ALL");
     setSelectedProject("ALL");
@@ -191,6 +207,7 @@ export default function DaftarTeknisiClient({
       );
 
       const filterNotes: string[] = [];
+      if (searchQuery.trim()) filterNotes.push(`Cari: "${searchQuery.trim()}"`);
       if (selectedDivisi !== "ALL")
         filterNotes.push(`Divisi: ${selectedDivisi}`);
       if (selectedJabatan !== "ALL")
@@ -328,7 +345,6 @@ export default function DaftarTeknisiClient({
 
       {/* ================= 4 STAT CARDS ================= */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {/* Total Teknisi */}
         <div className="rounded-2xl bg-white p-5 border border-slate-200/80 shadow-2xs flex items-center gap-4">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-rose-50/90 border border-rose-100 text-[#800020]">
             <Users className="h-5 w-5" />
@@ -346,7 +362,6 @@ export default function DaftarTeknisiClient({
           </div>
         </div>
 
-        {/* Project Aktif */}
         <div className="rounded-2xl bg-white p-5 border border-slate-200/80 shadow-2xs flex items-center gap-4">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-50/90 border border-emerald-100 text-emerald-600">
             <FolderKanban className="h-5 w-5" />
@@ -366,7 +381,6 @@ export default function DaftarTeknisiClient({
           </div>
         </div>
 
-        {/* Standby */}
         <div className="rounded-2xl bg-white p-5 border border-slate-200/80 shadow-2xs flex items-center gap-4">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-50/90 border border-amber-100 text-amber-500">
             <Clock className="h-5 w-5" />
@@ -384,7 +398,6 @@ export default function DaftarTeknisiClient({
           </div>
         </div>
 
-        {/* Tidak Aktif */}
         <div className="rounded-2xl bg-white p-5 border border-slate-200/80 shadow-2xs flex items-center gap-4">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 border border-slate-200/80 text-slate-500">
             <Ban className="h-5 w-5" />
@@ -414,7 +427,7 @@ export default function DaftarTeknisiClient({
               </h2>
             </div>
             <p className="text-xs text-slate-400">
-              Tabel akan diperbarui otomatis saat pilihan diubah.
+              Cari nama teknisi atau ubah filter — tabel diperbarui otomatis.
             </p>
           </div>
 
@@ -426,6 +439,38 @@ export default function DaftarTeknisiClient({
             <RotateCcw className="h-3.5 w-3.5 text-slate-500" />
             <span>Reset Filter</span>
           </button>
+        </div>
+
+        {/* Search Nama Teknisi */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="search-teknisi"
+            className="flex items-center gap-1.5 text-xs font-bold text-slate-700"
+          >
+            <Search className="h-3.5 w-3.5 text-[#800020]" />
+            <span>Cari Nama Teknisi</span>
+          </label>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <input
+              id="search-teknisi"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Ketik nama teknisi, username, no HP, atau project..."
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-10 pr-10 py-2.5 text-xs font-medium text-slate-800 placeholder:text-slate-400 outline-none focus:bg-white focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/10 transition"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="Hapus pencarian"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Baris 1: 4 Dropdown Filter */}
@@ -595,8 +640,8 @@ export default function DaftarTeknisiClient({
                     colSpan={8}
                     className="py-12 px-5 text-center text-xs text-slate-400"
                   >
-                    Tidak ada data teknisi yang cocok dengan filter yang
-                    dipilih.
+                    Tidak ada data teknisi yang cocok dengan pencarian atau
+                    filter yang dipilih.
                   </td>
                 </tr>
               ) : (
