@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import DaftarTeknisiClient, {
   type TeknisiItem,
@@ -5,6 +6,29 @@ import DaftarTeknisiClient, {
 } from "./DaftarTeknisiClient";
 
 export const dynamic = "force-dynamic";
+
+async function deleteTeknisiAction(id: string) {
+  "use server";
+  const cleanId = String(id || "").trim();
+  if (!cleanId) {
+    throw new Error("ID teknisi tidak valid.");
+  }
+
+  const existing = await db.user.findUnique({
+    where: { id: cleanId },
+    select: { id: true, role: true },
+  });
+
+  if (!existing || existing.role !== "TEKNISI") {
+    throw new Error("Data teknisi tidak ditemukan.");
+  }
+
+  await db.user.delete({
+    where: { id: cleanId },
+  });
+
+  revalidatePath("/admin/teknisi");
+}
 
 export default async function DaftarTeknisiPage() {
   let listProjectDb: ProjectOption[] = [];
@@ -49,7 +73,6 @@ export default async function DaftarTeknisiPage() {
   }
 
   const dataTeknisi: TeknisiItem[] = teknisiList.map((t: any) => {
-    // Ambil HANYA assignment pada project yang benar-benar masih "Aktif"
     const activeAssignments = (t.projectAssignments ?? []).filter(
       (pa: any) => String(pa?.project?.status ?? "").toLowerCase() === "aktif",
     );
@@ -57,7 +80,6 @@ export default async function DaftarTeknisiPage() {
     const activeAssignment = activeAssignments[0] || null;
     const project = activeAssignment?.project || null;
 
-    // Kumpulkan semua nama project aktif (jika teknisi punya >1 project aktif)
     const activeProjectNames = Array.from(
       new Set(
         activeAssignments
@@ -108,6 +130,7 @@ export default async function DaftarTeknisiPage() {
       totalProjectAktif={totalProjectAktif}
       totalStandby={totalStandby}
       totalTidakAktif={totalTidakAktif}
+      onDeleteTeknisi={deleteTeknisiAction}
     />
   );
 }

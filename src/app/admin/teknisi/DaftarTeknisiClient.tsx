@@ -18,11 +18,10 @@ import {
   MoreHorizontal,
   Layers,
   Briefcase,
-  MapPin,
-  Phone,
   User,
   X,
   Search,
+  Trash2,
 } from "lucide-react";
 
 export interface TeknisiItem {
@@ -50,6 +49,7 @@ interface DaftarTeknisiClientProps {
   totalProjectAktif: number;
   totalStandby: number;
   totalTidakAktif: number;
+  onDeleteTeknisi?: (id: string) => Promise<void> | void;
 }
 
 type SortField = "nama" | "divisi" | "jabatan" | "projectNama" | "status";
@@ -77,6 +77,7 @@ export default function DaftarTeknisiClient({
   totalProjectAktif = 0,
   totalStandby = 0,
   totalTidakAktif = 0,
+  onDeleteTeknisi,
 }: DaftarTeknisiClientProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDivisi, setSelectedDivisi] = useState("ALL");
@@ -87,6 +88,8 @@ export default function DaftarTeknisiClient({
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
   const [detailTeknisi, setDetailTeknisi] = useState<TeknisiItem | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const divisiOptions = useMemo(() => {
     const set = new Set<string>();
@@ -179,6 +182,26 @@ export default function DaftarTeknisiClient({
     setSortBy("nama");
     setSortOrder("asc");
   };
+
+  async function handleDeleteTeknisi(id: string) {
+    if (!onDeleteTeknisi) return;
+    const ok = window.confirm(
+      "Yakin ingin menghapus data teknisi ini? Riwayat terkait juga akan terhapus.",
+    );
+    if (!ok) return;
+
+    try {
+      setDeleteError(null);
+      setDeletingId(id);
+      await onDeleteTeknisi(id);
+      setDetailTeknisi((prev) => (prev?.id === id ? null : prev));
+    } catch (error) {
+      console.error("Gagal menghapus teknisi:", error);
+      setDeleteError("Gagal menghapus teknisi. Coba lagi.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   const handleExportPdf = () => {
     try {
@@ -318,7 +341,7 @@ export default function DaftarTeknisiClient({
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 pb-12 font-sans">
-      {/* ================= HERO BANNER MAROON ================= */}
+      {/* HERO BANNER MAROON */}
       <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-r from-[#38000E] via-[#800020] to-[#260009] px-6 py-7 sm:px-8 sm:py-8 text-white shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-5">
         <div className="flex items-center gap-4 sm:gap-5">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 border border-white/15 text-white backdrop-blur-xs">
@@ -343,7 +366,7 @@ export default function DaftarTeknisiClient({
         </Link>
       </div>
 
-      {/* ================= 4 STAT CARDS ================= */}
+      {/* 4 STAT CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="rounded-2xl bg-white p-5 border border-slate-200/80 shadow-2xs flex items-center gap-4">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-rose-50/90 border border-rose-100 text-[#800020]">
@@ -416,7 +439,7 @@ export default function DaftarTeknisiClient({
         </div>
       </div>
 
-      {/* ================= FILTER & PENGURUTAN DATA ================= */}
+      {/* FILTER & PENGURUTAN DATA */}
       <div className="rounded-2xl bg-white p-5 sm:p-6 border border-slate-200/80 shadow-2xs space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-0.5">
@@ -441,7 +464,6 @@ export default function DaftarTeknisiClient({
           </button>
         </div>
 
-        {/* Search Nama Teknisi */}
         <div className="space-y-1.5">
           <label
             htmlFor="search-teknisi"
@@ -473,7 +495,6 @@ export default function DaftarTeknisiClient({
           </div>
         </div>
 
-        {/* Baris 1: 4 Dropdown Filter */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="space-y-1.5">
             <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
@@ -550,7 +571,6 @@ export default function DaftarTeknisiClient({
           </div>
         </div>
 
-        {/* Baris 2: Urutkan Berdasarkan, Urutan, dan Badge Hasil Filter */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
           <div className="space-y-1.5">
             <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
@@ -595,7 +615,7 @@ export default function DaftarTeknisiClient({
         </div>
       </div>
 
-      {/* ================= CARD DATA TEKNISI & TABEL ================= */}
+      {/* CARD DATA TEKNISI & TABEL */}
       <div className="rounded-2xl bg-white border border-slate-200/80 shadow-2xs overflow-hidden">
         <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100">
           <div className="space-y-0.5">
@@ -739,7 +759,10 @@ export default function DaftarTeknisiClient({
                           </Link>
                           <button
                             type="button"
-                            onClick={() => setDetailTeknisi(t)}
+                            onClick={() => {
+                              setDeleteError(null);
+                              setDetailTeknisi(t);
+                            }}
                             title="Detail Teknisi"
                             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-[#800020] transition cursor-pointer"
                           >
@@ -756,7 +779,7 @@ export default function DaftarTeknisiClient({
         </div>
       </div>
 
-      {/* ================= MODAL DETAIL TEKNISI (TOMBOL "...") ================= */}
+      {/* MODAL DETAIL TEKNISI */}
       {detailTeknisi && (
         <div
           onClick={() => setDetailTeknisi(null)}
@@ -781,6 +804,12 @@ export default function DaftarTeknisiClient({
             </div>
 
             <div className="p-5 space-y-3 text-xs">
+              {deleteError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-rose-700 font-semibold">
+                  {deleteError}
+                </div>
+              )}
+
               <div className="flex justify-between py-1.5 border-b border-slate-100">
                 <span className="text-slate-400 font-medium">Nama</span>
                 <span className="font-bold text-slate-900">
@@ -794,6 +823,12 @@ export default function DaftarTeknisiClient({
                 </span>
               </div>
               <div className="flex justify-between py-1.5 border-b border-slate-100">
+                <span className="text-slate-400 font-medium">No. HP</span>
+                <span className="font-semibold text-slate-700">
+                  {detailTeknisi.noHp || "-"}
+                </span>
+              </div>
+              <div className="flex justify-between py-1.5 border-b border-slate-100">
                 <span className="text-slate-400 font-medium">Divisi</span>
                 <span className="font-bold text-[#800020]">
                   {detailTeknisi.divisi}
@@ -801,7 +836,7 @@ export default function DaftarTeknisiClient({
               </div>
               <div className="flex justify-between py-1.5 border-b border-slate-100">
                 <span className="text-slate-400 font-medium">Jabatan</span>
-                <span className="font-semibold text-slate-800">
+                <span className="font-semibold text-slate-700">
                   {detailTeknisi.jabatan}
                 </span>
               </div>
@@ -809,43 +844,45 @@ export default function DaftarTeknisiClient({
                 <span className="text-slate-400 font-medium">
                   Project Aktif
                 </span>
-                <span className="font-semibold text-slate-800">
+                <span className="font-semibold text-slate-800 text-right max-w-[60%]">
                   {detailTeknisi.projectNama}
                 </span>
               </div>
               <div className="flex justify-between py-1.5 border-b border-slate-100">
-                <span className="text-slate-400 font-medium inline-flex items-center gap-1">
-                  <MapPin className="h-3.5 w-3.5" /> Lokasi
-                </span>
-                <span className="font-semibold text-slate-700">
+                <span className="text-slate-400 font-medium">Lokasi</span>
+                <span className="font-semibold text-slate-700 text-right max-w-[60%]">
                   {detailTeknisi.projectLokasi}
                 </span>
               </div>
               <div className="flex justify-between py-1.5">
-                <span className="text-slate-400 font-medium inline-flex items-center gap-1">
-                  <Phone className="h-3.5 w-3.5" /> No. HP
-                </span>
-                <span className="font-semibold text-slate-700">
-                  {detailTeknisi.noHp || "Tanpa Nomor HP"}
+                <span className="text-slate-400 font-medium">Status</span>
+                <span className="font-bold text-slate-900">
+                  {detailTeknisi.status}
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 bg-slate-50 px-5 py-3.5 border-t border-slate-100">
+            <div className="flex items-center justify-end gap-2 px-5 py-3.5 bg-slate-50 border-t border-slate-100 text-xs">
+              {onDeleteTeknisi && (
+                <button
+                  type="button"
+                  disabled={deletingId === detailTeknisi.id}
+                  onClick={() => handleDeleteTeknisi(detailTeknisi.id)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 px-4 py-2 font-bold text-white transition cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>
+                    {deletingId === detailTeknisi.id ? "Menghapus..." : "Hapus"}
+                  </span>
+                </button>
+              )}
               <Link
                 href={`/admin/teknisi/edit/${detailTeknisi.id}`}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#800020] hover:bg-[#66001A] px-4 py-2 text-xs font-bold text-white transition"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#800020] hover:bg-[#66001A] px-4 py-2 font-bold text-white transition"
               >
                 <Pencil className="h-3.5 w-3.5" />
                 <span>Edit Data</span>
               </Link>
-              <button
-                type="button"
-                onClick={() => setDetailTeknisi(null)}
-                className="rounded-xl border border-slate-200 bg-white hover:bg-slate-100 px-4 py-2 text-xs font-bold text-slate-700 transition cursor-pointer"
-              >
-                Tutup
-              </button>
             </div>
           </div>
         </div>
