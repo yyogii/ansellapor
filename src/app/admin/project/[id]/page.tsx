@@ -348,10 +348,12 @@ export default async function DetailProjectPage({ params }: PageProps) {
 
         <div className="flex items-center gap-3 flex-wrap relative z-10">
           <span
-            className={`px-4 py-2 rounded-2xl text-xs font-extrabold shadow-sm ${
-              project.status === "Aktif"
-                ? "bg-emerald-500/20 text-emerald-100 border border-emerald-400/30 backdrop-blur-md"
-                : "bg-blue-500/20 text-blue-100 border border-blue-400/30 backdrop-blur-md"
+            className={`px-4 py-2 rounded-2xl text-xs font-extrabold shadow-sm border backdrop-blur-md ${
+              project.status === "Selesai"
+                ? "bg-emerald-600/90 text-white border-emerald-300/60"
+                : project.status === "Aktif"
+                  ? "bg-emerald-500/20 text-emerald-100 border-emerald-400/30"
+                  : "bg-amber-500/20 text-amber-100 border-amber-300/40"
             }`}
           >
             ● Status: {project.status}
