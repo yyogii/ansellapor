@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import type { KategoriPekerjaan } from "@prisma/client";
 import {
   CheckSquare,
   Plus,
@@ -23,56 +24,156 @@ import {
 
 export const dynamic = "force-dynamic";
 
-// Server Actions untuk CRUD Master Pekerjaan Global
+const ENUM_CATEGORIES: KategoriPekerjaan[] = [
+  "ELECTRICAL",
+  "CAGES",
+  "VENTILASI",
+];
+
+function toEnumKategori(raw: string): KategoriPekerjaan {
+  const upper = raw.trim().toUpperCase();
+  if (upper === "ELECTRICAL" || upper === "CAGES" || upper === "VENTILASI") {
+    return upper;
+  }
+  if (upper.includes("CAGE") || upper.includes("KANDANG")) return "CAGES";
+  if (
+    upper.includes("VENT") ||
+    upper.includes("KIPAS") ||
+    upper.includes("COOLING") ||
+    upper.includes("CURTAIN") ||
+    upper.includes("DEFLECTOR")
+  ) {
+    return "VENTILASI";
+  }
+  return "ELECTRICAL";
+}
+
+function normalizeLabel(value: string): string {
+  return value
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, "_")
+    .replace(/[^A-Z0-9_]/g, "");
+}
+
 async function handleCreateOrUpdate(formData: FormData) {
   "use server";
   const id = String(formData.get("id") || "").trim();
   const kategoriSelect = String(formData.get("kategoriSelect") || "").trim();
   const kategoriBaru = String(formData.get("kategoriBaru") || "").trim();
-  const subKategori = String(formData.get("subKategori") || "").trim();
+  const subKategoriInput = String(formData.get("subKategori") || "").trim();
   const namaTugas = String(formData.get("namaTugas") || "").trim();
+  const hiddenKat = String(formData.get("hiddenKat") || "").trim();
 
-  const rawKategori =
-    kategoriSelect === "__NEW__" ? kategoriBaru : kategoriSelect;
-  const kategori = rawKategori.toUpperCase();
+  const rawSource =
+    kategoriSelect === "__NEW__" ? kategoriBaru || "SERVICE" : kategoriSelect;
+  const kategoriEnum = toEnumKategori(rawSource);
 
-  if (!kategori || !namaTugas) return;
+  const labelBaru =
+    kategoriSelect === "__NEW__" ? normalizeLabel(kategoriBaru) : "";
+  const subClean = normalizeLabel(subKategoriInput);
+  const subKategori =
+    subClean || (labelBaru && labelBaru !== kategoriEnum ? labelBaru : null);
 
-  const payload = {
-    kategori: kategori as any,
-    subKategori: subKategori ? subKategori.toUpperCase() : null,
-    namaTugas,
-  };
-
-  if (id) {
-    await db.masterPekerjaanGlobal.update({
-      where: { id },
-      data: payload,
-    });
-  } else {
-    await db.masterPekerjaanGlobal.create({
-      data: payload,
-    });
+  if (!namaTugas) {
+    redirect(
+      `/admin/master-pekerjaan?modal=open&error=missing_fields${
+        hiddenKat ? `&hiddenKat=${encodeURIComponent(hiddenKat)}` : ""
+      }`,
+    );
   }
 
+  try {
+    if (id) {
+      await db.masterPekerjaanGlobal.update({
+        where: { id },
+        data: {
+          kategori: kategoriEnum,
+          subKategori,
+          namaTugas,
+        },
+      });
+    } else {
+      await db.masterPekerjaanGlobal.create({
+        data: {
+          kategori: kategoriEnum,
+          subKategori,
+          namaTugas,
+        },
+      });
+    }
+  } catch (error) {
+    console.error("Gagal menyimpan master pekerjaan:", error);
+    redirect(
+      `/admin/master-pekerjaan?modal=open&kat=${encodeURIComponent(kategoriEnum)}&error=save_failed${
+        hiddenKat ? `&hiddenKat=${encodeURIComponent(hiddenKat)}` : ""
+      }`,
+    );
+  }
+
+  const remainingHidden = hiddenKat
+    .split(",")
+    .map((s) => normalizeLabel(s))
+    .filter((s) => s && s !== kategoriEnum && s !== labelBaru);
+
   revalidatePath("/admin/master-pekerjaan");
-  redirect("/admin/master-pekerjaan");
+  redirect(
+    remainingHidden.length > 0
+      ? `/admin/master-pekerjaan?hiddenKat=${encodeURIComponent(remainingHidden.join(","))}`
+      : "/admin/master-pekerjaan",
+  );
 }
 
 async function handleDelete(formData: FormData) {
   "use server";
   const id = String(formData.get("id") || "").trim();
+  const hiddenKat = String(formData.get("hiddenKat") || "").trim();
   if (!id) return;
 
-  await db.masterPekerjaanGlobal.delete({
-    where: { id },
-  });
+  try {
+    await db.masterPekerjaanGlobal.delete({ where: { id } });
+  } catch (err) {
+    console.error("Gagal menghapus master pekerjaan:", err);
+  }
 
   revalidatePath("/admin/master-pekerjaan");
+  redirect(
+    hiddenKat
+      ? `/admin/master-pekerjaan?hiddenKat=${encodeURIComponent(hiddenKat)}`
+      : "/admin/master-pekerjaan",
+  );
 }
 
-function getCategoryIcon(kategori: string) {
-  switch (kategori.toUpperCase()) {
+async function handleDeleteCustomSection(formData: FormData) {
+  "use server";
+  const label = normalizeLabel(String(formData.get("label") || ""));
+  const currentHidden = String(formData.get("hiddenKat") || "");
+  if (!label) return;
+
+  try {
+    await db.masterPekerjaanGlobal.deleteMany({
+      where: { subKategori: label },
+    });
+  } catch (err) {
+    console.error("Gagal menghapus bagian custom:", err);
+  }
+
+  const hiddenSet = new Set(
+    currentHidden
+      .split(",")
+      .map((s) => normalizeLabel(s))
+      .filter(Boolean),
+  );
+  hiddenSet.add(label);
+
+  revalidatePath("/admin/master-pekerjaan");
+  redirect(
+    `/admin/master-pekerjaan?hiddenKat=${encodeURIComponent(Array.from(hiddenSet).join(","))}`,
+  );
+}
+
+function getCategoryIcon(label: string) {
+  switch (label.toUpperCase()) {
     case "ELECTRICAL":
       return <Cpu className="h-5 w-5" />;
     case "CAGES":
@@ -96,59 +197,60 @@ export default async function MasterPekerjaanPage({
     kat?: string;
     sub?: string;
     newKat?: string;
+    hiddenKat?: string;
+    error?: string;
   }>;
 }) {
   const resolvedSearchParams = await searchParams;
-  const editId = resolvedSearchParams?.editId;
-  const search = resolvedSearchParams?.search || "";
+  const editId = resolvedSearchParams?.editId || "";
+  const search = (resolvedSearchParams?.search || "").trim();
+  const hiddenKatParam = resolvedSearchParams?.hiddenKat || "";
+  const errorCode = resolvedSearchParams?.error || "";
 
-  const modalKat = (resolvedSearchParams?.kat || "").toUpperCase();
-  const modalSub = (resolvedSearchParams?.sub || "").toUpperCase();
+  const modalKat = normalizeLabel(resolvedSearchParams?.kat || "");
+  const modalSub = normalizeLabel(resolvedSearchParams?.sub || "");
   const isNewCategoryMode = resolvedSearchParams?.newKat === "1";
   const isModalOpen =
     resolvedSearchParams?.modal === "open" || !!editId || isNewCategoryMode;
 
-  const pekerjaanList = await db.masterPekerjaanGlobal.findMany({
-    where: search
-      ? {
-          OR: [
-            { namaTugas: { contains: search, mode: "insensitive" } },
-            { subKategori: { contains: search, mode: "insensitive" } },
-          ],
-        }
-      : undefined,
-    orderBy: { createdAt: "asc" },
-  });
+  let pekerjaanList: any[] = [];
+  let editingItem: any = null;
 
-  const editingItem = editId
-    ? await db.masterPekerjaanGlobal.findUnique({ where: { id: editId } })
-    : null;
+  try {
+    pekerjaanList = await db.masterPekerjaanGlobal.findMany({
+      where: search
+        ? {
+            OR: [
+              { namaTugas: { contains: search, mode: "insensitive" } },
+              { subKategori: { contains: search, mode: "insensitive" } },
+            ],
+          }
+        : undefined,
+      orderBy: { createdAt: "asc" },
+    });
 
-  // Daftar kategori (standar + kategori dinamis dari DB, misal SERVICE)
-  const knownCategories = Array.from(
-    new Set([
-      "ELECTRICAL",
-      "CAGES",
-      "VENTILASI",
-      "SERVICE",
-      ...pekerjaanList.map((item) => String(item.kategori || "").toUpperCase()),
-    ]),
-  ).filter(Boolean);
+    if (editId) {
+      editingItem = await db.masterPekerjaanGlobal.findUnique({
+        where: { id: editId },
+      });
+    }
+  } catch (err) {
+    console.error("Gagal memuat master pekerjaan global:", err);
+  }
+
+  const hiddenKatSet = new Set(
+    hiddenKatParam
+      .split(",")
+      .map((s) => normalizeLabel(s))
+      .filter(Boolean),
+  );
 
   const electricalTasks = pekerjaanList.filter(
-    (item) => String(item.kategori).toUpperCase() === "ELECTRICAL",
+    (item) => item.kategori === "ELECTRICAL",
   );
-  const cagesTasks = pekerjaanList.filter(
-    (item) => String(item.kategori).toUpperCase() === "CAGES",
-  );
+  const cagesTasks = pekerjaanList.filter((item) => item.kategori === "CAGES");
   const ventilasiTasks = pekerjaanList.filter(
-    (item) => String(item.kategori).toUpperCase() === "VENTILASI",
-  );
-
-  // Kategori tambahan di luar ELECTRICAL, CAGES, VENTILASI (termasuk SERVICE)
-  const standardSet = new Set(["ELECTRICAL", "CAGES", "VENTILASI"]);
-  const customCategories = knownCategories.filter(
-    (kat) => !standardSet.has(kat),
+    (item) => item.kategori === "VENTILASI",
   );
 
   const ventilasiSubGroups: Record<string, typeof pekerjaanList> = {
@@ -159,21 +261,49 @@ export default async function MasterPekerjaanPage({
   };
 
   ventilasiTasks.forEach((task) => {
-    const sub = task.subKategori ? task.subKategori.toUpperCase() : "LAINNYA";
+    const sub = task.subKategori
+      ? normalizeLabel(String(task.subKategori))
+      : "LAINNYA";
     if (!ventilasiSubGroups[sub]) {
       ventilasiSubGroups[sub] = [];
     }
     ventilasiSubGroups[sub].push(task);
   });
 
-  const defaultKategori = editingItem
-    ? String(editingItem.kategori).toUpperCase()
+  const reservedSubSet = new Set([
+    "ELECTRICAL",
+    "CAGES",
+    "VENTILASI",
+    "COOLINGPAD",
+    "KIPAS",
+    "CURTAIN",
+    "DEFLECTOR",
+    "LAINNYA",
+  ]);
+
+  const customSubSections = Array.from(
+    new Set(
+      pekerjaanList
+        .map((item) => normalizeLabel(String(item.subKategori || "")))
+        .filter(
+          (sub) => sub && !reservedSubSet.has(sub) && !hiddenKatSet.has(sub),
+        ),
+    ),
+  );
+
+  const defaultKategori: string = editingItem
+    ? String(editingItem.kategori)
     : isNewCategoryMode
       ? "__NEW__"
-      : modalKat || "ELECTRICAL";
+      : toEnumKategori(modalKat || "ELECTRICAL");
+
   const defaultSubKategori = editingItem
     ? editingItem.subKategori || ""
     : modalSub || "";
+
+  const hiddenQuerySuffix = hiddenKatParam
+    ? `&hiddenKat=${encodeURIComponent(hiddenKatParam)}`
+    : "";
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 sm:space-y-8 pb-12 text-gray-900 px-3 sm:px-6 font-sans">
@@ -192,16 +322,15 @@ export default async function MasterPekerjaanPage({
                 Master Pekerjaan Global
               </h1>
               <p className="text-xs sm:text-sm text-rose-100/80 max-w-xl font-medium leading-relaxed">
-                Kelola daftar standar pekerjaan, kategori baru (seperti
-                Service), dan sub-kategori untuk semua project teknisi.
+                Kelola daftar standar pekerjaan sesuai enum database, dengan
+                dukungan label custom di sub-kategori.
               </p>
             </div>
           </div>
 
-          {/* Tombol Buat Master Kategori Baru di area kanan banner */}
           <div className="flex items-center gap-2.5 shrink-0">
             <Link
-              href="/admin/master-pekerjaan?modal=open&newKat=1&kat=SERVICE"
+              href={`/admin/master-pekerjaan?modal=open&newKat=1&kat=SERVICE${hiddenQuerySuffix}`}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white text-[#800020] hover:bg-rose-50 font-extrabold text-xs shadow-md transition-all active:scale-95"
             >
               <FolderPlus className="h-4 w-4" />
@@ -215,6 +344,9 @@ export default async function MasterPekerjaanPage({
       {/* SEARCH BAR */}
       <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-gray-200/80 shadow-xs flex items-center justify-between gap-4">
         <form method="GET" className="relative w-full flex items-center gap-2">
+          {hiddenKatParam && (
+            <input type="hidden" name="hiddenKat" value={hiddenKatParam} />
+          )}
           <div className="relative w-full">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
             <input
@@ -258,7 +390,7 @@ export default async function MasterPekerjaanPage({
           </div>
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <Link
-              href="/admin/master-pekerjaan?modal=open&kat=ELECTRICAL"
+              href={`/admin/master-pekerjaan?modal=open&kat=ELECTRICAL${hiddenQuerySuffix}`}
               className="flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-[#800020] hover:bg-[#600018] text-white font-bold text-[11px] shadow-xs transition-all"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -275,7 +407,7 @@ export default async function MasterPekerjaanPage({
               <tr className="border-b border-gray-100 bg-gray-50/50 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
                 <th className="py-3.5 px-6 w-16">No</th>
                 <th className="py-3.5 px-6">Nama Pekerjaan</th>
-                <th className="py-3.5 px-6">Kategori</th>
+                <th className="py-3.5 px-6">Sub-Kategori</th>
                 <th className="py-3.5 px-6 text-center w-28">Aksi</th>
               </tr>
             </thead>
@@ -294,13 +426,14 @@ export default async function MasterPekerjaanPage({
                     </td>
                     <td className="py-4 px-6">
                       <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 text-[#800020] border border-rose-100/60 text-[11px] font-bold">
-                        <Cpu className="h-3 w-3" /> Electrical
+                        <Cpu className="h-3 w-3" />{" "}
+                        {item.subKategori || "ELECTRICAL"}
                       </span>
                     </td>
                     <td className="py-4 px-6 text-center">
                       <div className="flex items-center justify-center gap-1.5">
                         <Link
-                          href={`/admin/master-pekerjaan?editId=${item.id}`}
+                          href={`/admin/master-pekerjaan?editId=${item.id}${hiddenQuerySuffix}`}
                           className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-gray-900 transition-all border border-gray-200"
                           title="Edit"
                         >
@@ -308,6 +441,11 @@ export default async function MasterPekerjaanPage({
                         </Link>
                         <form action={handleDelete}>
                           <input type="hidden" name="id" value={item.id} />
+                          <input
+                            type="hidden"
+                            name="hiddenKat"
+                            value={hiddenKatParam}
+                          />
                           <button
                             type="submit"
                             className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all border border-rose-200/60 cursor-pointer"
@@ -359,7 +497,7 @@ export default async function MasterPekerjaanPage({
           </div>
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <Link
-              href="/admin/master-pekerjaan?modal=open&kat=CAGES"
+              href={`/admin/master-pekerjaan?modal=open&kat=CAGES${hiddenQuerySuffix}`}
               className="flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-[#800020] hover:bg-[#600018] text-white font-bold text-[11px] shadow-xs transition-all"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -376,7 +514,7 @@ export default async function MasterPekerjaanPage({
               <tr className="border-b border-gray-100 bg-gray-50/50 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
                 <th className="py-3.5 px-6 w-16">No</th>
                 <th className="py-3.5 px-6">Nama Pekerjaan</th>
-                <th className="py-3.5 px-6">Kategori</th>
+                <th className="py-3.5 px-6">Sub-Kategori</th>
                 <th className="py-3.5 px-6 text-center w-28">Aksi</th>
               </tr>
             </thead>
@@ -395,13 +533,14 @@ export default async function MasterPekerjaanPage({
                     </td>
                     <td className="py-4 px-6">
                       <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 text-[#800020] border border-rose-100/60 text-[11px] font-bold">
-                        <Layers className="h-3 w-3" /> Cages
+                        <Layers className="h-3 w-3" />{" "}
+                        {item.subKategori || "CAGES"}
                       </span>
                     </td>
                     <td className="py-4 px-6 text-center">
                       <div className="flex items-center justify-center gap-1.5">
                         <Link
-                          href={`/admin/master-pekerjaan?editId=${item.id}`}
+                          href={`/admin/master-pekerjaan?editId=${item.id}${hiddenQuerySuffix}`}
                           className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-gray-900 transition-all border border-gray-200"
                           title="Edit"
                         >
@@ -409,6 +548,11 @@ export default async function MasterPekerjaanPage({
                         </Link>
                         <form action={handleDelete}>
                           <input type="hidden" name="id" value={item.id} />
+                          <input
+                            type="hidden"
+                            name="hiddenKat"
+                            value={hiddenKatParam}
+                          />
                           <button
                             type="submit"
                             className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all border border-rose-200/60 cursor-pointer"
@@ -481,7 +625,7 @@ export default async function MasterPekerjaanPage({
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <Link
-                    href={`/admin/master-pekerjaan?modal=open&kat=VENTILASI&sub=${subName}`}
+                    href={`/admin/master-pekerjaan?modal=open&kat=VENTILASI&sub=${subName}${hiddenQuerySuffix}`}
                     className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#800020] hover:bg-[#600018] text-white font-bold text-[10px] shadow-xs transition-all"
                   >
                     <Plus className="h-3 w-3" />
@@ -516,7 +660,7 @@ export default async function MasterPekerjaanPage({
                           <td className="py-3 px-4 text-center">
                             <div className="flex items-center justify-center gap-1.5">
                               <Link
-                                href={`/admin/master-pekerjaan?editId=${item.id}`}
+                                href={`/admin/master-pekerjaan?editId=${item.id}${hiddenQuerySuffix}`}
                                 className="p-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-600 transition-all border border-gray-200"
                                 title="Edit"
                               >
@@ -527,6 +671,11 @@ export default async function MasterPekerjaanPage({
                                   type="hidden"
                                   name="id"
                                   value={item.id}
+                                />
+                                <input
+                                  type="hidden"
+                                  name="hiddenKat"
+                                  value={hiddenKatParam}
                                 />
                                 <button
                                   type="submit"
@@ -558,38 +707,38 @@ export default async function MasterPekerjaanPage({
         </div>
       </div>
 
-      {/* KATEGORI CUSTOM / BARU (TERMASUK SERVICE) */}
-      {customCategories.map((katName) => {
+      {/* BAGIAN CUSTOM (SERVICE, LANSIR_BARANG, DLL. DARI subKategori) */}
+      {customSubSections.map((label) => {
         const tasks = pekerjaanList.filter(
-          (item) => String(item.kategori).toUpperCase() === katName,
+          (item) => normalizeLabel(String(item.subKategori || "")) === label,
         );
 
         return (
           <details
-            key={katName}
+            key={label}
             open
             className="group bg-white rounded-3xl border border-gray-200/80 shadow-xs overflow-hidden"
           >
             <summary className="flex items-center justify-between px-4 sm:px-6 py-4 sm:py-5 bg-gradient-to-r from-gray-50 to-white border-b border-gray-100 cursor-pointer select-none list-none">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="p-2.5 bg-rose-50 text-[#800020] rounded-xl border border-rose-100 shrink-0">
-                  {getCategoryIcon(katName)}
+                  {getCategoryIcon(label)}
                 </div>
                 <div className="min-w-0">
                   <h2 className="text-xs sm:text-sm font-extrabold text-gray-900 uppercase tracking-wider flex items-center gap-2 truncate">
-                    Pekerjaan {katName}
+                    Pekerjaan {label}
                     <span className="text-[10px] bg-rose-50 text-[#800020] px-2 py-0.5 rounded-full border border-rose-100 shrink-0">
                       {tasks.length} Tugas
                     </span>
                   </h2>
                   <p className="text-[11px] text-gray-500 font-medium truncate">
-                    Daftar pekerjaan master kategori {katName}.
+                    Daftar pekerjaan bagian {label}.
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                 <Link
-                  href={`/admin/master-pekerjaan?modal=open&kat=${encodeURIComponent(katName)}`}
+                  href={`/admin/master-pekerjaan?modal=open&kat=ELECTRICAL&sub=${encodeURIComponent(label)}${hiddenQuerySuffix}`}
                   className="flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-[#800020] hover:bg-[#600018] text-white font-bold text-[11px] shadow-xs transition-all"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -600,13 +749,30 @@ export default async function MasterPekerjaanPage({
               </div>
             </summary>
 
+            <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-2.5 bg-rose-50/40 border-b border-gray-100 text-[11px]">
+              <span className="text-gray-500 font-medium">
+                Kelola bagian <strong className="text-gray-800">{label}</strong>
+              </span>
+              <form action={handleDeleteCustomSection}>
+                <input type="hidden" name="label" value={label} />
+                <input type="hidden" name="hiddenKat" value={hiddenKatParam} />
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 font-bold transition-all cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Hapus Bagian {label}</span>
+                </button>
+              </form>
+            </div>
+
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-gray-100 bg-gray-50/50 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
                     <th className="py-3.5 px-6 w-16">No</th>
                     <th className="py-3.5 px-6">Nama Pekerjaan</th>
-                    <th className="py-3.5 px-6">Sub-Kategori</th>
+                    <th className="py-3.5 px-6">Kategori DB</th>
                     <th className="py-3.5 px-6 text-center w-28">Aksi</th>
                   </tr>
                 </thead>
@@ -625,13 +791,13 @@ export default async function MasterPekerjaanPage({
                         </td>
                         <td className="py-4 px-6">
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 text-[#800020] border border-rose-100/60 text-[11px] font-bold">
-                            {item.subKategori || katName}
+                            {item.kategori}
                           </span>
                         </td>
                         <td className="py-4 px-6 text-center">
                           <div className="flex items-center justify-center gap-1.5">
                             <Link
-                              href={`/admin/master-pekerjaan?editId=${item.id}`}
+                              href={`/admin/master-pekerjaan?editId=${item.id}${hiddenQuerySuffix}`}
                               className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-gray-900 transition-all border border-gray-200"
                               title="Edit"
                             >
@@ -639,6 +805,11 @@ export default async function MasterPekerjaanPage({
                             </Link>
                             <form action={handleDelete}>
                               <input type="hidden" name="id" value={item.id} />
+                              <input
+                                type="hidden"
+                                name="hiddenKat"
+                                value={hiddenKatParam}
+                              />
                               <button
                                 type="submit"
                                 className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all border border-rose-200/60 cursor-pointer"
@@ -657,7 +828,7 @@ export default async function MasterPekerjaanPage({
                         colSpan={4}
                         className="text-center py-8 text-gray-400 text-xs font-medium"
                       >
-                        Belum ada data pekerjaan {katName.toLowerCase()}.
+                        Belum ada data pekerjaan {label.toLowerCase()}.
                       </td>
                     </tr>
                   )}
@@ -681,7 +852,11 @@ export default async function MasterPekerjaanPage({
                     : `Tambah Tugas (${defaultKategori}${defaultSubKategori ? ` - ${defaultSubKategori}` : ""})`}
               </h3>
               <Link
-                href="/admin/master-pekerjaan"
+                href={
+                  hiddenKatParam
+                    ? `/admin/master-pekerjaan?hiddenKat=${encodeURIComponent(hiddenKatParam)}`
+                    : "/admin/master-pekerjaan"
+                }
                 className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-gray-900 transition-all shrink-0"
               >
                 <X className="h-4 w-4" />
@@ -695,36 +870,47 @@ export default async function MasterPekerjaanPage({
               {editingItem && (
                 <input type="hidden" name="id" value={editingItem.id} />
               )}
+              {hiddenKatParam && (
+                <input type="hidden" name="hiddenKat" value={hiddenKatParam} />
+              )}
+
+              {errorCode && (
+                <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-rose-700 font-semibold">
+                  {errorCode === "missing_fields"
+                    ? "Nama tugas wajib diisi."
+                    : "Gagal menyimpan data ke database."}
+                </div>
+              )}
 
               <div>
                 <label className="block text-gray-700 font-bold mb-1.5">
-                  Kategori Master *
+                  Kategori Enum DB *
                 </label>
                 <select
                   name="kategoriSelect"
                   defaultValue={defaultKategori}
                   className="w-full px-4 py-3 bg-gray-50/50 hover:bg-white border border-gray-200 rounded-2xl text-gray-900 font-semibold focus:outline-none focus:ring-2 focus:ring-[#800020] transition-all"
                 >
-                  {knownCategories.map((kat) => (
+                  {ENUM_CATEGORIES.map((kat) => (
                     <option key={kat} value={kat}>
                       {kat}
                     </option>
                   ))}
                   <option value="__NEW__">
-                    + Kategori Baru (Ketik Manual)
+                    + Label Baru (Simpan ke Sub-Kategori)
                   </option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-gray-700 font-bold mb-1.5">
-                  Nama Kategori Baru (jika pilih + Kategori Baru)
+                  Nama Label Baru (jika pilih + Label Baru)
                 </label>
                 <input
                   type="text"
                   name="kategoriBaru"
                   defaultValue={isNewCategoryMode ? modalKat || "SERVICE" : ""}
-                  placeholder="Contoh: SERVICE, MAINTENANCE..."
+                  placeholder="Contoh: SERVICE, LANSIR_BARANG..."
                   className="w-full px-4 py-3 bg-gray-50/50 hover:bg-white border border-gray-200 rounded-2xl text-gray-900 font-medium placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#800020] transition-all uppercase"
                 />
               </div>
@@ -737,7 +923,7 @@ export default async function MasterPekerjaanPage({
                   type="text"
                   name="subKategori"
                   defaultValue={defaultSubKategori}
-                  placeholder="Contoh: COOLINGPAD, KIPAS, PREVENTIVE..."
+                  placeholder="Contoh: COOLINGPAD, KIPAS, SERVICE..."
                   className="w-full px-4 py-3 bg-gray-50/50 hover:bg-white border border-gray-200 rounded-2xl text-gray-900 font-medium placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#800020] transition-all uppercase"
                 />
               </div>
@@ -759,7 +945,11 @@ export default async function MasterPekerjaanPage({
 
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
                 <Link
-                  href="/admin/master-pekerjaan"
+                  href={
+                    hiddenKatParam
+                      ? `/admin/master-pekerjaan?hiddenKat=${encodeURIComponent(hiddenKatParam)}`
+                      : "/admin/master-pekerjaan"
+                  }
                   className="px-5 py-3 rounded-2xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold transition-all"
                 >
                   Batal
