@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import {
@@ -80,6 +79,15 @@ function formatShortDate(iso: string): string {
     month: "2-digit",
     year: "numeric",
   });
+}
+
+function escapeXml(val: unknown): string {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
 }
 
 function sanitizeSheetName(raw: string, used: Set<string>): string {
@@ -251,78 +259,95 @@ export function DivisionHistorySlider({
   }, [divisions, dateGroups]);
 
   const handleExportExcel = (targetDiv?: string) => {
-    const wb = XLSX.utils.book_new();
     const usedNames = new Set<string>();
     const targetList = targetDiv ? [targetDiv] : [...divisions];
     const nowLabel = new Date().toLocaleDateString("id-ID");
 
-    for (const divName of targetList) {
-      const info = rowsByDivision[divName] || {
-        technicians: [],
-        startDateLabel: "-",
-        rows: [],
-      };
+    const worksheetsXml = targetList
+      .map((divName) => {
+        const info = rowsByDivision[divName] || {
+          technicians: [],
+          startDateLabel: "-",
+          rows: [],
+        };
+        const sheetName = escapeXml(sanitizeSheetName(divName, usedNames));
+        const techText = info.technicians.join(", ") || "-";
+        const progressVal = divisionProgressMap[divName] ?? 0;
 
-      const sheetData: (string | number)[][] = [
-        [`Laporan Harian ${divName} — ${projectName}`],
-        [`Periode Mulai : ${info.startDateLabel}   |   Dicetak : ${nowLabel}`],
-        [],
-        [
-          `Quotation : ${quotationNumber || "-"}`,
-          "",
-          `Mulai : ${info.startDateLabel}`,
-          "",
-          `Lokasi : ${lokasi || "-"}`,
-        ],
-        [
-          `Kategori : ${divName}`,
-          "",
-          `Teknisi : ${info.technicians.join(", ") || "-"}`,
-          "",
-          `Progress : ${divisionProgressMap[divName] ?? 0}%`,
-        ],
-        [
-          `Target Hari : ${targetHari ? `${targetHari} Hari` : "-"}`,
-          "",
-          `Total Hari Laporan : ${info.rows.length} Hari`,
-          "",
-          "",
-        ],
-        [],
-        ["NO", "TANGGAL", "HARI KE-", "TENAGA BANTU", "KETERANGAN"],
-      ];
+        const bodyRowsXml =
+          info.rows.length === 0
+            ? `<Row><Cell ss:StyleID="DataCenter"><Data ss:Type="String">-</Data></Cell><Cell ss:StyleID="DataCenter"><Data ss:Type="String">-</Data></Cell><Cell ss:StyleID="DataCenter"><Data ss:Type="String">-</Data></Cell><Cell ss:StyleID="DataCenter"><Data ss:Type="String">0</Data></Cell><Cell ss:StyleID="DataLeft"><Data ss:Type="String">Belum ada laporan pekerjaan.</Data></Cell></Row>`
+            : info.rows
+                .map(
+                  (r) =>
+                    `<Row><Cell ss:StyleID="DataCenter"><Data ss:Type="Number">${r.no}</Data></Cell><Cell ss:StyleID="DataCenter"><Data ss:Type="String">${escapeXml(r.formattedDate)}</Data></Cell><Cell ss:StyleID="DataCenter"><Data ss:Type="Number">${r.hariKe}</Data></Cell><Cell ss:StyleID="DataCenter"><Data ss:Type="Number">${r.tenagaBantu}</Data></Cell><Cell ss:StyleID="DataLeft"><Data ss:Type="String">${escapeXml(r.keterangan)}</Data></Cell></Row>`,
+                )
+                .join("");
 
-      if (info.rows.length === 0) {
-        sheetData.push([1, "-", 1, 0, "Belum ada laporan pekerjaan."]);
-      } else {
-        for (const r of info.rows) {
-          sheetData.push([
-            r.no,
-            r.formattedDate,
-            r.hariKe,
-            r.tenagaBantu,
-            r.keterangan,
-          ]);
-        }
-      }
+        return `
+          <Worksheet ss:Name="${sheetName}">
+            <Table>
+              <Column ss:Width="45"/>
+              <Column ss:Width="85"/>
+              <Column ss:Width="65"/>
+              <Column ss:Width="85"/>
+              <Column ss:Width="460"/>
+              <Row ss:Height="24">
+                <Cell ss:MergeAcross="4" ss:StyleID="Title"><Data ss:Type="String">Laporan Harian ${escapeXml(divName)} — ${escapeXml(projectName)}</Data></Cell>
+              </Row>
+              <Row ss:Height="18">
+                <Cell ss:MergeAcross="4" ss:StyleID="Subtitle"><Data ss:Type="String">Periode Mulai : ${escapeXml(info.startDateLabel)}   |   Dicetak : ${escapeXml(nowLabel)}</Data></Cell>
+              </Row>
+              <Row ss:Height="10"/>
+              <Row>
+                <Cell ss:MergeAcross="1" ss:StyleID="Meta"><Data ss:Type="String">Quotation : ${escapeXml(quotationNumber || "-")}</Data></Cell>
+                <Cell ss:MergeAcross="1" ss:StyleID="Meta"><Data ss:Type="String">Mulai : ${escapeXml(info.startDateLabel)}</Data></Cell>
+                <Cell ss:StyleID="Meta"><Data ss:Type="String">Lokasi : ${escapeXml(lokasi || "-")}</Data></Cell>
+              </Row>
+              <Row>
+                <Cell ss:MergeAcross="1" ss:StyleID="Meta"><Data ss:Type="String">Kategori : ${escapeXml(divName)}</Data></Cell>
+                <Cell ss:MergeAcross="1" ss:StyleID="Meta"><Data ss:Type="String">Teknisi : ${escapeXml(techText)}</Data></Cell>
+                <Cell ss:StyleID="Meta"><Data ss:Type="String">Progress : ${escapeXml(progressVal)}%</Data></Cell>
+              </Row>
+              <Row>
+                <Cell ss:MergeAcross="1" ss:StyleID="Meta"><Data ss:Type="String">Target Hari : ${escapeXml(targetHari ? `${targetHari} Hari` : "-")}</Data></Cell>
+                <Cell ss:MergeAcross="2" ss:StyleID="Meta"><Data ss:Type="String">Total Hari Laporan : ${escapeXml(info.rows.length)} Hari</Data></Cell>
+              </Row>
+              <Row ss:Height="10"/>
+              <Row ss:Height="24">
+                <Cell ss:StyleID="Header"><Data ss:Type="String">NO</Data></Cell>
+                <Cell ss:StyleID="Header"><Data ss:Type="String">TANGGAL</Data></Cell>
+                <Cell ss:StyleID="Header"><Data ss:Type="String">HARI KE-</Data></Cell>
+                <Cell ss:StyleID="Header"><Data ss:Type="String">TENAGA BANTU</Data></Cell>
+                <Cell ss:StyleID="Header"><Data ss:Type="String">KETERANGAN</Data></Cell>
+              </Row>
+              ${bodyRowsXml}
+            </Table>
+          </Worksheet>
+        `;
+      })
+      .join("");
 
-      const ws = XLSX.utils.aoa_to_sheet(sheetData);
-      ws["!cols"] = [
-        { wch: 6 },
-        { wch: 14 },
-        { wch: 10 },
-        { wch: 14 },
-        { wch: 90 },
-      ];
-      ws["!merges"] = [
-        { s: { r: 0, c: 0 }, e: { r: 0, c: 4 } },
-        { s: { r: 1, c: 0 }, e: { r: 1, c: 4 } },
-      ];
+    const xml = `<?xml version="1.0"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+  xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+  <Styles>
+    <Style ss:ID="Title"><Font ss:Bold="1" ss:Size="13"/></Style>
+    <Style ss:ID="Subtitle"><Font ss:Size="10" ss:Color="#555555"/></Style>
+    <Style ss:ID="Meta"><Font ss:Size="9.5" ss:Bold="1"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E5E7EB"/></Borders></Style>
+    <Style ss:ID="Header"><Font ss:Bold="1" ss:Size="10" ss:Color="#FFFFFF"/><Interior ss:Color="#800020" ss:Pattern="Solid"/><Alignment ss:Horizontal="Center" ss:Vertical="Center" ss:WrapText="1"/><Borders><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1"/><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1"/></Borders></Style>
+    <Style ss:ID="DataCenter"><Font ss:Size="9.5"/><Alignment ss:Horizontal="Center" ss:Vertical="Top" ss:WrapText="1"/><Borders><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D1D5DB"/><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D1D5DB"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D1D5DB"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D1D5DB"/></Borders></Style>
+    <Style ss:ID="DataLeft"><Font ss:Size="9.5"/><Alignment ss:Horizontal="Left" ss:Vertical="Top" ss:WrapText="1"/><Borders><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D1D5DB"/><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D1D5DB"/><Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D1D5DB"/><Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D1D5DB"/></Borders></Style>
+  </Styles>
+  ${worksheetsXml}
+</Workbook>`;
 
-      const sheetName = sanitizeSheetName(divName, usedNames);
-      XLSX.utils.book_append_sheet(wb, ws, sheetName);
-    }
-
+    const blob = new Blob([xml], {
+      type: "application/vnd.ms-excel;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
     const slug = projectName
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
@@ -330,7 +355,12 @@ export function DivisionHistorySlider({
     const suffix = targetDiv
       ? `-${targetDiv.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
       : "-semua-kategori";
-    XLSX.writeFile(wb, `laporan-${slug || "project"}${suffix}.xlsx`);
+    link.href = url;
+    link.download = `laporan-${slug || "project"}${suffix}.xls`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   };
 
   const handleExportPdf = (targetDiv?: string) => {
@@ -450,7 +480,6 @@ export function DivisionHistorySlider({
   return (
     <>
       <div className="space-y-6">
-        {/* Toolbar Export Semua Kategori */}
         <div className="bg-white px-6 py-4 rounded-3xl border border-gray-200/80 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs font-bold text-gray-600">
             Kategori Aktif:{" "}
@@ -465,7 +494,7 @@ export function DivisionHistorySlider({
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-800 transition-colors cursor-pointer"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
-              Export Excel (.xlsx)
+              Export Excel
             </button>
             <button
               type="button"
@@ -478,7 +507,6 @@ export function DivisionHistorySlider({
           </div>
         </div>
 
-        {/* Tabel per Kategori Aktif */}
         {divisions.map((divName) => {
           const IconComponent =
             divisionIcons[divName as keyof typeof divisionIcons] ||
@@ -514,7 +542,6 @@ export function DivisionHistorySlider({
               key={divName}
               className="bg-white rounded-3xl border border-gray-200/80 shadow-md overflow-hidden min-w-0"
             >
-              {/* Header Kategori & Info Teknisi/Mulai */}
               <div className="px-6 md:px-7 py-5 border-b border-gray-100 bg-rose-50/40 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex items-center gap-2.5 flex-wrap">
@@ -573,7 +600,6 @@ export function DivisionHistorySlider({
                 </div>
               </div>
 
-              {/* Tabel Pekerjaan */}
               {visibleRows.length === 0 ? (
                 <div className="p-6">
                   <p className="text-xs text-gray-400 italic bg-gray-50 p-4 rounded-2xl text-center border border-gray-100">
@@ -645,7 +671,6 @@ export function DivisionHistorySlider({
                 </div>
               )}
 
-              {/* Dokumentasi Foto Kategori */}
               {allFotos.length > 0 && (
                 <div className="px-6 py-4 border-t border-gray-100 bg-gray-50/60">
                   <details className="group">
@@ -675,7 +700,6 @@ export function DivisionHistorySlider({
                 </div>
               )}
 
-              {/* Paginasi */}
               {totalPages > 1 && (
                 <div className="px-6 py-3.5 border-t border-gray-100 bg-white flex items-center justify-between gap-2">
                   <button
