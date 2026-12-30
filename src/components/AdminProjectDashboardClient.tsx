@@ -18,8 +18,11 @@ import {
   Search,
   CheckCheck,
   Loader2,
+  X,
+  AlertTriangle,
 } from "lucide-react";
 import DeleteProjectButton from "@/components/DeleteProjectButton";
+import SuccessModal from "@/components/SuccessModal";
 import { selesaikanProjectAction } from "@/app/admin/project/actions";
 
 const DIVISIONS = ["ELECTRICAL", "VENTILASI", "CAGES"] as const;
@@ -260,6 +263,18 @@ export default function AdminProjectDashboardClient({
   const [completingProjectId, setCompletingProjectId] = useState<string | null>(
     null,
   );
+  const [confirmTarget, setConfirmTarget] = useState<EnrichedProject | null>(
+    null,
+  );
+  const [feedbackModal, setFeedbackModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+  }>({
+    isOpen: false,
+    title: "",
+    message: "",
+  });
 
   const enrichedProjects: EnrichedProject[] = useMemo(() => {
     return projects.map((proj) => {
@@ -359,23 +374,37 @@ export default function AdminProjectDashboardClient({
     [filteredAndSortedProjects],
   );
 
-  const handleSelesaikanProject = async (item: EnrichedProject) => {
-    const proj = item.raw;
-    const confirmed = window.confirm(
-      `Tandai project "${proj.nama}" sebagai Selesai? Teknisi tanpa project aktif lain akan berstatus Standby.`,
-    );
-    if (!confirmed) return;
+  const handleConfirmSelesaikanProject = async () => {
+    if (!confirmTarget) return;
+    const proj = confirmTarget.raw;
 
     setCompletingProjectId(proj.id);
     try {
       const res = await selesaikanProjectAction(proj.id);
+      setConfirmTarget(null);
+
       if (!res?.success) {
-        alert(res?.error || "Gagal menyelesaikan project.");
+        setFeedbackModal({
+          isOpen: true,
+          title: "Gagal Menyelesaikan Project",
+          message: res?.error || "Gagal menyelesaikan project.",
+        });
         return;
       }
+
       router.refresh();
+      setFeedbackModal({
+        isOpen: true,
+        title: "Project Telah Selesai",
+        message: `Project "${proj.nama}" berhasil ditandai Selesai. Teknisi tanpa project aktif lain berstatus Standby.`,
+      });
     } catch {
-      alert("Terjadi kesalahan saat menyelesaikan project.");
+      setConfirmTarget(null);
+      setFeedbackModal({
+        isOpen: true,
+        title: "Terjadi Kesalahan",
+        message: "Terjadi kesalahan saat menyelesaikan project.",
+      });
     } finally {
       setCompletingProjectId(null);
     }
@@ -838,7 +867,7 @@ export default function AdminProjectDashboardClient({
           {canComplete && (
             <button
               type="button"
-              onClick={() => handleSelesaikanProject(item)}
+              onClick={() => setConfirmTarget(item)}
               disabled={isCompleting}
               className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-emerald-300 bg-emerald-600 px-3.5 py-3 text-xs font-extrabold text-white shadow-sm transition-all hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
             >
@@ -1014,6 +1043,90 @@ export default function AdminProjectDashboardClient({
           )}
         </div>
       )}
+
+      {/* ================= POP-UP KONFIRMASI SELESAIKAN PROJECT ================= */}
+      {confirmTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-3xl border border-gray-100 bg-white p-6 sm:p-7 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-start justify-between gap-3 border-b border-gray-100 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-gray-900">
+                    Konfirmasi Penyelesaian Project
+                  </h3>
+                  <p className="text-[11px] font-medium text-gray-500">
+                    Progress akumulasi sudah 100%
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmTarget(null)}
+                disabled={!!completingProjectId}
+                className="rounded-xl bg-gray-50 p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition cursor-pointer disabled:opacity-50"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-gray-100 bg-gray-50/80 p-4 text-xs space-y-2">
+              <p className="text-gray-700 leading-relaxed font-medium">
+                Tandai project{" "}
+                <strong className="font-black text-gray-900">
+                  &quot;{confirmTarget.raw.nama}&quot;
+                </strong>{" "}
+                sebagai <strong className="text-emerald-700">Selesai</strong>?
+              </p>
+              <p className="text-[11px] text-gray-500 leading-relaxed">
+                Teknisi yang tidak memiliki assignment di project aktif lain
+                akan otomatis berstatus{" "}
+                <strong className="text-gray-700">Standby</strong>.
+              </p>
+            </div>
+
+            <div className="flex gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmTarget(null)}
+                disabled={!!completingProjectId}
+                className="w-1/2 rounded-2xl bg-gray-100 py-3 text-xs font-black text-gray-800 hover:bg-gray-200 transition cursor-pointer disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmSelesaikanProject}
+                disabled={!!completingProjectId}
+                className="w-1/2 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-emerald-600 py-3 text-xs font-black text-white shadow-md hover:bg-emerald-700 transition cursor-pointer disabled:opacity-50"
+              >
+                {completingProjectId ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Memproses...
+                  </>
+                ) : (
+                  <>
+                    <CheckCheck className="h-4 w-4" />
+                    Ya, Selesaikan
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= POP-UP HASIL AKSI ================= */}
+      <SuccessModal
+        isOpen={feedbackModal.isOpen}
+        onClose={() => setFeedbackModal((prev) => ({ ...prev, isOpen: false }))}
+        title={feedbackModal.title}
+        message={feedbackModal.message}
+        buttonText="Oke, Mengerti"
+      />
     </div>
   );
 }
