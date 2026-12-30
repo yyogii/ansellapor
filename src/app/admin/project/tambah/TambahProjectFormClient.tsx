@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -32,11 +32,14 @@ interface TeknisiOption {
   divisi: string | null;
 }
 
+export type DivisiKey = "CAGES" | "VENTILASI" | "ELECTRICAL";
+
 export interface CustomKategoriModulOption {
-  id: string; // contoh: "CUSTOM:SERVICE"
-  label: string; // contoh: "SERVICE"
+  id: string; // contoh: "CUSTOM:PENDAMPINGAN"
+  label: string; // contoh: "PENDAMPINGAN"
   desc?: string;
   taskCount?: number;
+  baseDivisi?: DivisiKey;
 }
 
 export interface ActiveTeknisiProjectInfo {
@@ -56,41 +59,53 @@ interface TambahProjectFormClientProps {
   initialError?: string;
 }
 
-const KATEGORI_ITEMS = [
+const KATEGORI_ITEMS: {
+  id: string;
+  label: string;
+  desc: string;
+  baseDivisi: DivisiKey;
+  icon: typeof Layers;
+}[] = [
   {
     id: "CAGES",
     label: "Cages (Kandang)",
     desc: "Pemasangan kandang",
+    baseDivisi: "CAGES",
     icon: Layers,
   },
   {
     id: "ELECTRICAL",
     label: "Electrical",
     desc: "Instalasi listrik & panel",
+    baseDivisi: "ELECTRICAL",
     icon: Cpu,
   },
   {
     id: "VENTILASI_KIPAS",
     label: "Ventilasi: Kipas",
     desc: "Pemasangan kipas",
+    baseDivisi: "VENTILASI",
     icon: Wind,
   },
   {
     id: "VENTILASI_COOLINGPAD",
     label: "Ventilasi: Cooling Pad",
     desc: "Instalasi cooling pad",
+    baseDivisi: "VENTILASI",
     icon: Sliders,
   },
   {
     id: "VENTILASI_CURTAIN",
     label: "Ventilasi: Curtain",
     desc: "Pemasangan curtain",
+    baseDivisi: "VENTILASI",
     icon: Shield,
   },
   {
     id: "VENTILASI_DEFLECTOR",
     label: "Ventilasi: Deflector",
     desc: "Pemasangan deflector",
+    baseDivisi: "VENTILASI",
     icon: Flame,
   },
 ];
@@ -131,6 +146,7 @@ export default function TambahProjectFormClient({
     [],
   );
   const [missingDates, setMissingDates] = useState<string[]>([]);
+  const [selectedModules, setSelectedModules] = useState<string[]>([]);
   const [selectedTeknisi, setSelectedTeknisi] = useState<{
     teknisi_cages: string;
     teknisi_ventilasi: string;
@@ -141,24 +157,38 @@ export default function TambahProjectFormClient({
     teknisi_electrical: "",
   });
 
-  const allKategoriItems = [
-    ...KATEGORI_ITEMS,
-    ...customKategoriItems.map((c) => ({
-      id: c.id,
-      label: c.label,
-      desc:
-        c.desc ??
-        (typeof c.taskCount === "number"
-          ? `Master pekerjaan (${c.taskCount} tugas)`
-          : "Kategori pekerjaan tambahan"),
-      icon: FolderPlus,
-      isCustom: true,
-    })),
-  ];
-
-  const kategoriLabelMap: Record<string, string> = Object.fromEntries(
-    allKategoriItems.map((item) => [item.id, item.label]),
+  const allKategoriItems = useMemo(
+    () => [
+      ...KATEGORI_ITEMS,
+      ...customKategoriItems.map((c) => ({
+        id: c.id,
+        label: c.label,
+        desc:
+          c.desc ??
+          (typeof c.taskCount === "number"
+            ? `Master pekerjaan (${c.taskCount} tugas)`
+            : "Kategori pekerjaan tambahan"),
+        baseDivisi: c.baseDivisi ?? ("ELECTRICAL" as DivisiKey),
+        icon: FolderPlus,
+      })),
+    ],
+    [customKategoriItems],
   );
+
+  const kategoriLabelMap = useMemo(
+    () =>
+      Object.fromEntries(allKategoriItems.map((item) => [item.id, item.label])),
+    [allKategoriItems],
+  );
+
+  const requiredDivisiSet = useMemo(() => {
+    const set = new Set<DivisiKey>();
+    for (const modId of selectedModules) {
+      const found = allKategoriItems.find((k) => k.id === modId);
+      if (found) set.add(found.baseDivisi);
+    }
+    return set;
+  }, [selectedModules, allKategoriItems]);
 
   const missingFieldSet = new Set(missingFields.map((f) => f.field));
 
@@ -168,12 +198,44 @@ export default function TambahProjectFormClient({
     }
   }
 
-  function fieldClass(fieldName: string, extra = "") {
-    const isErr = missingFieldSet.has(fieldName);
-    return `w-full rounded-2xl border px-4 py-3 text-xs sm:text-sm outline-none transition-all font-medium text-gray-900 ${
-      isErr
-        ? "border-rose-500 bg-rose-50/70 ring-2 ring-rose-500/20"
-        : "border-gray-200 bg-gray-50/50 hover:bg-white focus:ring-2 focus:ring-[#800020] focus:border-transparent"
+  function toggleModule(modId: string, checked: boolean) {
+    setSelectedModules((prev) => {
+      const next = checked
+        ? Array.from(new Set([...prev, modId]))
+        : prev.filter((id) => id !== modId);
+
+      const nextDivisi = new Set<DivisiKey>();
+      for (const id of next) {
+        const found = allKategoriItems.find((k) => k.id === id);
+        if (found) nextDivisi.add(found.baseDivisi);
+      }
+
+      setSelectedTeknisi((tek) => ({
+        teknisi_cages: nextDivisi.has("CAGES") ? tek.teknisi_cages : "",
+        teknisi_ventilasi: nextDivisi.has("VENTILASI")
+          ? tek.teknisi_ventilasi
+          : "",
+        teknisi_electrical: nextDivisi.has("ELECTRICAL")
+          ? tek.teknisi_electrical
+          : "",
+      }));
+
+      if (!nextDivisi.has("CAGES")) clearFieldError("teknisi_cages");
+      if (!nextDivisi.has("VENTILASI")) clearFieldError("teknisi_ventilasi");
+      if (!nextDivisi.has("ELECTRICAL")) clearFieldError("teknisi_electrical");
+
+      return next;
+    });
+  }
+
+  function fieldClass(fieldName: string, extra = "", disabled = false) {
+    const isErr = !disabled && missingFieldSet.has(fieldName);
+    return `w-full rounded-2xl border px-4 py-3 text-xs sm:text-sm outline-none transition-all font-medium ${
+      disabled
+        ? "border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed"
+        : isErr
+          ? "border-rose-500 bg-rose-50/70 ring-2 ring-rose-500/20 text-gray-900"
+          : "border-gray-200 bg-gray-50/50 hover:bg-white focus:ring-2 focus:ring-[#800020] focus:border-transparent text-gray-900"
     } ${extra}`;
   }
 
@@ -204,9 +266,11 @@ export default function TambahProjectFormClient({
   function renderTeknisiSelect(
     name: "teknisi_cages" | "teknisi_ventilasi" | "teknisi_electrical",
     label: string,
+    divisi: DivisiKey,
     list: TeknisiOption[],
   ) {
-    const currentVal = selectedTeknisi[name];
+    const isEnabled = requiredDivisiSet.has(divisi);
+    const currentVal = isEnabled ? selectedTeknisi[name] : "";
     const currentActiveInfo = currentVal
       ? activeProjectByTeknisi[currentVal]
       : undefined;
@@ -214,11 +278,17 @@ export default function TambahProjectFormClient({
     return (
       <div className="space-y-2">
         <label className="block text-xs font-bold text-gray-700">
-          {label} <span className="text-[#800020]">*</span>
+          {label}{" "}
+          {isEnabled ? (
+            <span className="text-[#800020]">*</span>
+          ) : (
+            <span className="text-gray-400 font-medium">(Tidak aktif)</span>
+          )}
         </label>
         <select
           name={name}
           value={currentVal}
+          disabled={!isEnabled}
           onChange={(e) => {
             const val = e.target.value;
             if (val && activeProjectByTeknisi[val]) {
@@ -230,10 +300,10 @@ export default function TambahProjectFormClient({
             setSelectedTeknisi((prev) => ({ ...prev, [name]: val }));
             clearFieldError(name);
           }}
-          className={fieldClass(name)}
+          className={fieldClass(name, "", !isEnabled)}
         >
           <option value="" className="text-gray-400">
-            Pilih teknisi
+            {isEnabled ? "Pilih teknisi" : "Centang modul terkait dulu"}
           </option>
           {list.map((t) => {
             const activeProj = activeProjectByTeknisi[t.id];
@@ -273,10 +343,20 @@ export default function TambahProjectFormClient({
       { name: "qty", label: "Kuantitas (Qty)" },
       { name: "lokasiDetail", label: "Lokasi Detail" },
       { name: "whatsappGroupUrl", label: "Link Grup WhatsApp Project" },
-      { name: "teknisi_cages", label: "Teknisi Cages" },
-      { name: "teknisi_ventilasi", label: "Teknisi Ventilasi" },
-      { name: "teknisi_electrical", label: "Teknisi Electrical" },
     ];
+
+    if (requiredDivisiSet.has("CAGES")) {
+      reqChecks.push({ name: "teknisi_cages", label: "Teknisi Cages" });
+    }
+    if (requiredDivisiSet.has("VENTILASI")) {
+      reqChecks.push({ name: "teknisi_ventilasi", label: "Teknisi Ventilasi" });
+    }
+    if (requiredDivisiSet.has("ELECTRICAL")) {
+      reqChecks.push({
+        name: "teknisi_electrical",
+        label: "Teknisi Electrical",
+      });
+    }
 
     const clientMissingFields: CreateProjectFieldError[] = [];
     for (const c of reqChecks) {
@@ -301,14 +381,23 @@ export default function TambahProjectFormClient({
       });
     }
 
+    const checked = formData.getAll("pekerjaan") as string[];
+    if (checked.length === 0) {
+      setPopupError(
+        "Pilih minimal satu Kategori & Modul Pekerjaan terlebih dahulu.",
+      );
+      return;
+    }
+
     const lockedConflicts = (
       [
-        ["teknisi_cages", "Teknisi Cages"],
-        ["teknisi_ventilasi", "Teknisi Ventilasi"],
-        ["teknisi_electrical", "Teknisi Electrical"],
+        ["teknisi_cages", "Teknisi Cages", "CAGES"],
+        ["teknisi_ventilasi", "Teknisi Ventilasi", "VENTILASI"],
+        ["teknisi_electrical", "Teknisi Electrical", "ELECTRICAL"],
       ] as const
     )
-      .map(([field, label]) => {
+      .map(([field, label, divisi]) => {
+        if (!requiredDivisiSet.has(divisi)) return null;
         const id = ((formData.get(field) as string | null) ?? "").trim();
         const active = id ? activeProjectByTeknisi[id] : undefined;
         return active
@@ -324,7 +413,6 @@ export default function TambahProjectFormClient({
       return;
     }
 
-    const checked = formData.getAll("pekerjaan") as string[];
     const clientMissingDates = checked.filter(
       (id) =>
         !((formData.get(`tanggal_mulai_${id}`) as string | null) ?? "").trim(),
@@ -619,9 +707,9 @@ export default function TambahProjectFormClient({
                   Kategori & Modul Pekerjaan (Deadline & Tanggal Mulai)
                 </h2>
                 <p className="text-xs text-gray-400 font-medium mt-0.5">
-                  Centang kategori yang dibutuhkan (termasuk kategori baru dari
-                  Master Pekerjaan) lalu tentukan target hari dan tanggal
-                  mulainya.
+                  Centang kategori yang dibutuhkan untuk membuka akses teknisi
+                  sesuai divisi. Detail laporan & akumulasi akan mengikuti modul
+                  yang dipilih.
                 </p>
               </div>
             </div>
@@ -629,14 +717,17 @@ export default function TambahProjectFormClient({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {allKategoriItems.map((item) => {
                 const IconComponent = item.icon;
+                const isChecked = selectedModules.includes(item.id);
                 const isMissing = missingDates.includes(item.id);
                 return (
                   <div
                     key={item.id}
-                    className={`border p-4 rounded-2xl bg-white transition-all space-y-3 shadow-xs ${
+                    className={`border p-4 rounded-2xl transition-all space-y-3 shadow-xs ${
                       isMissing
                         ? "border-rose-400 ring-2 ring-rose-500/20 bg-rose-50/20"
-                        : "border-gray-200/80 hover:border-rose-300"
+                        : isChecked
+                          ? "border-[#800020]/50 bg-rose-50/15"
+                          : "border-gray-200/80 bg-white hover:border-rose-300"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -649,7 +740,7 @@ export default function TambahProjectFormClient({
                             {item.label}
                           </p>
                           <p className="text-[11px] text-gray-400 font-medium truncate">
-                            {item.desc}
+                            {item.desc} • Tim {item.baseDivisi}
                           </p>
                         </div>
                       </div>
@@ -657,6 +748,10 @@ export default function TambahProjectFormClient({
                         type="checkbox"
                         name="pekerjaan"
                         value={item.id}
+                        checked={isChecked}
+                        onChange={(e) =>
+                          toggleModule(item.id, e.target.checked)
+                        }
                         className="rounded-md text-[#800020] focus:ring-[#800020] h-4 w-4 border-gray-300 cursor-pointer shrink-0"
                       />
                     </div>
@@ -714,8 +809,8 @@ export default function TambahProjectFormClient({
                   Alokasi Tim Teknisi Lapangan
                 </h2>
                 <p className="text-xs text-gray-400 font-medium mt-0.5">
-                  Pilih teknisi yang akan ditugaskan. Teknisi yang sudah punya
-                  project aktif otomatis dikunci.
+                  Hanya teknisi untuk kategori yang dicentang yang wajib
+                  dipilih. Teknisi yang sudah punya project aktif dikunci.
                 </p>
               </div>
             </div>
@@ -724,16 +819,19 @@ export default function TambahProjectFormClient({
               {renderTeknisiSelect(
                 "teknisi_cages",
                 "Teknisi Cages",
+                "CAGES",
                 teknisiCagesList,
               )}
               {renderTeknisiSelect(
                 "teknisi_ventilasi",
                 "Teknisi Ventilasi",
+                "VENTILASI",
                 teknisiVentilasiList,
               )}
               {renderTeknisiSelect(
                 "teknisi_electrical",
                 "Teknisi Electrical",
+                "ELECTRICAL",
                 teknisiElectricalList,
               )}
             </div>
@@ -809,9 +907,9 @@ export default function TambahProjectFormClient({
               </h3>
             </div>
             <p className="text-xs text-gray-400 leading-relaxed font-medium">
-              Semua kolom bertanda bintang merah (*) termasuk Link Grup WA dan
-              tim teknisi wajib diisi. Teknisi yang sedang aktif di project lain
-              akan dikunci otomatis.
+              Centang modul pekerjaan terlebih dahulu untuk membuka akses
+              teknisi terkait. Teknisi yang sedang aktif di project lain akan
+              dikunci otomatis.
             </p>
           </div>
 
@@ -829,8 +927,14 @@ export default function TambahProjectFormClient({
                 <Building2 className="h-6 w-6 text-gray-400" />
               </div>
               <p className="text-xs text-gray-400 font-medium leading-relaxed">
-                Data project, modul kategori baru, dan target pengerjaan akan
-                otomatis terhubung ke akun teknisi yang dipilih.
+                Modul terpilih:{" "}
+                <span className="font-bold text-gray-700">
+                  {selectedModules.length > 0
+                    ? selectedModules
+                        .map((id) => kategoriLabelMap[id] ?? id)
+                        .join(", ")
+                    : "Belum ada"}
+                </span>
               </p>
             </div>
           </div>
