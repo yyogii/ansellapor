@@ -693,6 +693,7 @@ export default function AdminProjectDashboardClient({
 
     const isSelesai = category === "SELESAI";
     const isAktif = category === "AKTIF";
+    const isFullProgress = progress.total >= 100 || isSelesai;
     const canComplete = isAktif && progress.total === 100;
     const isCompleting = completingProjectId === proj.id;
 
@@ -701,7 +702,7 @@ export default function AdminProjectDashboardClient({
         key={proj.id}
         className={`group flex flex-col justify-between gap-5 sm:gap-6 rounded-[24px] sm:rounded-[30px] border p-5 sm:p-6 md:p-7 shadow-sm transition-all hover:-translate-y-[1px] hover:shadow-lg lg:flex-row lg:items-center ${
           isSelesai
-            ? "border-blue-200/80 bg-slate-50/80"
+            ? "border-emerald-200/90 bg-emerald-50/30"
             : "border-gray-200/80 bg-white"
         }`}
       >
@@ -715,13 +716,15 @@ export default function AdminProjectDashboardClient({
             <span
               className={`inline-flex items-center gap-1 rounded-full border px-2.5 sm:px-3 py-0.5 text-[10px] font-bold shrink-0 ${
                 isSelesai
-                  ? "border-blue-200 bg-blue-50 text-blue-700"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                   : isAktif
                     ? "border-emerald-200/60 bg-emerald-50 text-emerald-700"
                     : "border-amber-200 bg-amber-50 text-amber-700"
               }`}
             >
-              {isSelesai && <CheckCircle2 className="h-3 w-3" />}
+              {isSelesai && (
+                <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+              )}
               {isSelesai ? "Telah Selesai" : statusLabel}
             </span>
           </div>
@@ -764,14 +767,22 @@ export default function AdminProjectDashboardClient({
               <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-gray-500">
                 Akumulasi Progress
               </span>
-              <span className="text-xs font-black text-[#800020]">
+              <span
+                className={`text-xs font-black ${
+                  isFullProgress ? "text-emerald-700" : "text-[#800020]"
+                }`}
+              >
                 {progress.total}%
               </span>
             </div>
 
             <div className="h-2.5 w-full overflow-hidden rounded-full bg-gray-200/80">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#800020] via-[#950025] to-[#b00030] transition-all duration-700"
+                className={`h-full rounded-full transition-all duration-700 ${
+                  isFullProgress
+                    ? "bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500"
+                    : "bg-gradient-to-r from-[#800020] via-[#950025] to-[#b00030]"
+                }`}
                 style={{ width: `${progress.total}%` }}
               />
             </div>
@@ -788,7 +799,11 @@ export default function AdminProjectDashboardClient({
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
                   <div
-                    className="h-full rounded-full bg-[#800020]"
+                    className={`h-full rounded-full ${
+                      progress.electrical >= 100
+                        ? "bg-emerald-500"
+                        : "bg-[#800020]"
+                    }`}
                     style={{ width: `${progress.electrical}%` }}
                   />
                 </div>
@@ -805,7 +820,11 @@ export default function AdminProjectDashboardClient({
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
                   <div
-                    className="h-full rounded-full bg-[#E11D48]"
+                    className={`h-full rounded-full ${
+                      progress.ventilasi >= 100
+                        ? "bg-emerald-500"
+                        : "bg-[#E11D48]"
+                    }`}
                     style={{ width: `${progress.ventilasi}%` }}
                   />
                 </div>
@@ -822,7 +841,9 @@ export default function AdminProjectDashboardClient({
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
                   <div
-                    className="h-full rounded-full bg-[#F59E0B]"
+                    className={`h-full rounded-full ${
+                      progress.cages >= 100 ? "bg-emerald-500" : "bg-[#F59E0B]"
+                    }`}
                     style={{ width: `${progress.cages}%` }}
                   />
                 </div>
@@ -1017,10 +1038,10 @@ export default function AdminProjectDashboardClient({
           )}
 
           {completedProjects.length > 0 && (
-            <section className="space-y-4 pt-6 border-t border-slate-200">
+            <section className="space-y-4 pt-6 border-t border-emerald-200/80">
               <div className="flex items-center justify-between gap-3 px-1 flex-wrap">
                 <div className="flex items-center gap-2.5">
-                  <CheckCircle2 className="h-5 w-5 text-blue-600 shrink-0" />
+                  <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
                   <div>
                     <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
                       Project Telah Selesai
@@ -1031,7 +1052,7 @@ export default function AdminProjectDashboardClient({
                     </p>
                   </div>
                 </div>
-                <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-black text-blue-700">
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-700">
                   {completedProjects.length} Project Selesai
                 </span>
               </div>
