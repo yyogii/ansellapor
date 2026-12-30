@@ -17,6 +17,8 @@ import {
   FolderPlus,
 } from "lucide-react";
 
+export const dynamic = "force-dynamic";
+
 interface EditPageProps {
   params: Promise<{
     id: string;
@@ -91,6 +93,26 @@ function normalizeKey(raw: string): string {
     .replace(/^_+|_+$/g, "");
 }
 
+function isActiveProjectStatus(status: unknown): boolean {
+  const s = String(status ?? "")
+    .trim()
+    .toUpperCase();
+  if (!s) return true;
+  if (
+    s.includes("SELESAI") ||
+    s.includes("DONE") ||
+    s.includes("COMPLETED") ||
+    s.includes("FINISH") ||
+    s.includes("TIDAK AKTIF") ||
+    s.includes("TIDAK_AKTIF") ||
+    s.includes("NONAKTIF") ||
+    s.includes("INACTIVE")
+  ) {
+    return false;
+  }
+  return true;
+}
+
 function toDateInputValue(value: unknown): string {
   if (!value) return "";
   const d = new Date(String(value));
@@ -139,20 +161,26 @@ export default async function EditProjectPage({ params }: EditPageProps) {
     notFound();
   }
 
-  // Ambil master pekerjaan global untuk memunculkan kategori custom (CAT:<NAMA>)
+  // 1. Ambil kategori custom (CAT:<NAMA>) dari masterPekerjaan global
   let customModuleOptions: ModuleOption[] = [];
+  const validCustomKeys = new Set<string>();
+
   try {
-    const masterTasks = await (db as any).masterPekerjaan?.findMany?.({
-      orderBy: { namaTugas: "asc" },
-    });
+    const masterTasks = (await (db as any).masterPekerjaan?.findMany?.()) || [];
 
     const seenCustom = new Map<string, ModuleOption>();
-    const allTasks = [
-      ...(masterTasks || []),
-      ...(project.masterPekerjaan || []),
-    ];
+    const countByCat = new Map<string, number>();
 
-    for (const t of allTasks) {
+    for (const t of masterTasks) {
+      const sub = String(t?.subKategori ?? "").trim();
+      if (!sub.toUpperCase().startsWith("CAT:")) continue;
+      const parts = sub.split(":").filter(Boolean);
+      const normName = normalizeKey(parts[1] || "");
+      if (!normName) continue;
+      countByCat.set(normName, (countByCat.get(normName) || 0) + 1);
+    }
+
+    for (const t of masterTasks) {
       const sub = String(t?.subKategori ?? "").trim();
       if (!sub.toUpperCase().startsWith("CAT:")) continue;
 
@@ -162,6 +190,8 @@ export default async function EditProjectPage({ params }: EditPageProps) {
       if (!normName) continue;
 
       const key = `CAT_${normName}`;
+      validCustomKeys.add(key);
+
       if (seenCustom.has(key)) continue;
 
       const divRaw = String(t?.kategori ?? "CAGES").toUpperCase();
@@ -173,7 +203,7 @@ export default async function EditProjectPage({ params }: EditPageProps) {
           ? "VENTILASI"
           : "CAGES";
 
-      const taskCount = Number(rawParts[2]) || 1;
+      const taskCount = countByCat.get(normName) || Number(rawParts[2]) || 1;
       seenCustom.set(key, {
         key,
         title: rawName.replace(/_/g, " "),
@@ -186,7 +216,7 @@ export default async function EditProjectPage({ params }: EditPageProps) {
 
     customModuleOptions = Array.from(seenCustom.values());
   } catch (err) {
-    console.log("Gagal memuat kategori custom masterPekerjaan:", err);
+    console.error("Gagal memuat kategori custom masterPekerjaan:", err);
   }
 
   const allModuleOptions: ModuleOption[] = [
@@ -194,7 +224,7 @@ export default async function EditProjectPage({ params }: EditPageProps) {
     ...customModuleOptions,
   ];
 
-  // Prepopulate data modul aktif dari project.masterPekerjaan
+  // 2. Prepopulate data modul aktif (sinkron dengan master custom yang masih ada)
   const existingModuleState = new Map<
     string,
     { checked: boolean; targetDays: number; startDate: string }
@@ -202,6 +232,10 @@ export default async function EditProjectPage({ params }: EditPageProps) {
 
   for (const task of project.masterPekerjaan || []) {
     const key = detectModuleKey(task);
+    if (key.startsWith("CAT_") && !validCustomKeys.has(key)) {
+      continue;
+    }
+
     const existing = existingModuleState.get(key);
     const targetDays =
       Number((task as any).targetHari || (task as any).estimasiHari) ||
@@ -223,14 +257,14 @@ export default async function EditProjectPage({ params }: EditPageProps) {
     }
   }
 
-  // Ambil daftar teknisi beserta penugasan di project aktif lain
+  // 3. Ambil daftar teknisi & penugasan di project AKTIF lain (realtime & sinkron)
   let allTeknisi: Array<{
     id: string;
     nama?: string;
     divisi?: string;
     activeProjects?: Array<{
       projectId: string;
-      project: { id: string; nama: string };
+      project: { id: string; nama: string; status?: string | null };
     }>;
   }> = [];
 
@@ -250,24 +284,36 @@ export default async function EditProjectPage({ params }: EditPageProps) {
           },
           include: {
             project: {
-              select: { id: true, nama: true },
+              select: { id: true, nama: true, status: true },
             },
           },
         });
+
+        const activeOnly = (assignments || []).filter((a) =>
+          isActiveProjectStatus(a.project?.status),
+        );
 
         return {
           id: u.id,
           nama: u.nama,
           divisi: (u as any).divisi || (u as any).spesialisasi,
-          activeProjects: assignments,
+          activeProjects: activeOnly,
         };
       }),
     );
 
     allTeknisi = teknisiWithProjects;
   } catch (err) {
-    console.log("Gagal mengambil data teknisi:", err);
+    console.error("Gagal mengambil data teknisi:", err);
   }
+
+  // Set penugasan teknisi yang sudah ada di project ini
+  const currentAssignedSet = new Set<string>(
+    (project.teknisiList || []).map(
+      (t: { teknisiId: string; divisi: string }) =>
+        `${String(t.divisi).toUpperCase()}_${t.teknisiId}`,
+    ),
+  );
 
   async function updateProjectAction(formData: FormData) {
     "use server";
@@ -310,6 +356,18 @@ export default async function EditProjectPage({ params }: EditPageProps) {
         };
       });
 
+    // Kumpulkan penugasan teknisi baru dari form (pertahankan yang sudah ada jika field tidak ter-render)
+    const desiredAssignments: Array<{ teknisiId: string; divisi: string }> = [];
+    for (const div of divisions) {
+      for (const tech of allTeknisi) {
+        const fieldKey = `tech_${div}_${tech.id}`;
+        const rawVal = formData.get(fieldKey);
+        if (rawVal === "on") {
+          desiredAssignments.push({ teknisiId: tech.id, divisi: div });
+        }
+      }
+    }
+
     await db.$transaction(async (tx) => {
       await tx.project.update({
         where: { id },
@@ -328,61 +386,70 @@ export default async function EditProjectPage({ params }: EditPageProps) {
         },
       });
 
-      // Sinkronisasi tim teknisi per divisi
-      try {
-        // @ts-ignore
-        if (tx.projectTechnician) {
-          // @ts-ignore
-          await tx.projectTechnician.deleteMany({ where: { projectId: id } });
+      // Sinkronisasi tim teknisi secara aman (upsert/diff agar tidak kehilangan data saat gagal)
+      const existingTechs = await tx.projectTechnician.findMany({
+        where: { projectId: id },
+      });
 
-          for (const div of divisions) {
-            for (const tech of allTeknisi) {
-              const isChecked = formData.get(`tech_${div}_${tech.id}`) === "on";
-              if (isChecked) {
-                // @ts-ignore
-                await tx.projectTechnician.create({
-                  data: {
-                    projectId: id,
-                    teknisiId: tech.id,
-                    divisi: div as any,
-                  },
-                });
-              }
-            }
-          }
-        }
-      } catch (err) {
-        console.log("Error updating projectTechnician:", err);
+      const desiredKeys = new Set(
+        desiredAssignments.map((a) => `${a.divisi}_${a.teknisiId}`),
+      );
+      const existingKeys = new Set(
+        existingTechs.map(
+          (t) => `${String(t.divisi).toUpperCase()}_${t.teknisiId}`,
+        ),
+      );
+
+      const toDelete = existingTechs.filter(
+        (t) =>
+          !desiredKeys.has(`${String(t.divisi).toUpperCase()}_${t.teknisiId}`),
+      );
+      if (toDelete.length > 0) {
+        await tx.projectTechnician.deleteMany({
+          where: {
+            id: { in: toDelete.map((t) => t.id) },
+          },
+        });
       }
 
-      // Sinkronisasi kategori & modul pekerjaan aktif project
-      try {
-        const txAny = tx as any;
-        const moduleRel =
-          txAny.projectMasterPekerjaan || txAny.masterPekerjaanProject;
-
-        if (moduleRel) {
-          await moduleRel.deleteMany({ where: { projectId: id } });
-
-          for (const mod of selectedModules) {
-            await moduleRel.create({
-              data: {
-                projectId: id,
-                kategori: mod.division,
-                subKategori: mod.subKategoriValue,
-                targetHari: mod.targetDays,
-                tanggalMulai: mod.startDate,
-              },
-            });
-          }
+      for (const item of desiredAssignments) {
+        const k = `${item.divisi}_${item.teknisiId}`;
+        if (!existingKeys.has(k)) {
+          await tx.projectTechnician.create({
+            data: {
+              projectId: id,
+              teknisiId: item.teknisiId,
+              divisi: item.divisi as any,
+            },
+          });
         }
-      } catch (err) {
-        console.log("Error updating project modules:", err);
+      }
+
+      // Sinkronisasi modul pekerjaan aktif project jika model relasi tersedia
+      const txAny = tx as any;
+      const moduleRel =
+        txAny.projectMasterPekerjaan || txAny.masterPekerjaanProject;
+
+      if (moduleRel && selectedModules.length > 0) {
+        await moduleRel.deleteMany({ where: { projectId: id } });
+
+        for (const mod of selectedModules) {
+          await moduleRel.create({
+            data: {
+              projectId: id,
+              kategori: mod.division,
+              subKategori: mod.subKategoriValue,
+              targetHari: mod.targetDays,
+              tanggalMulai: mod.startDate,
+            },
+          });
+        }
       }
     });
 
     revalidatePath("/admin/project");
     revalidatePath(`/admin/project/${id}`);
+    revalidatePath(`/admin/project/${id}/edit`);
     redirect(`/admin/project/${id}`);
   }
 
@@ -596,8 +663,8 @@ export default async function EditProjectPage({ params }: EditPageProps) {
             </h3>
           </div>
           <p className="text-xs text-gray-500">
-            Teknisi disaring secara spesifik sesuai dengan divisinya
-            masing-masing.
+            Status &ldquo;Sibuk&rdquo; dihitung realtime dari penempatan di
+            project aktif lain.
           </p>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -657,13 +724,8 @@ export default async function EditProjectPage({ params }: EditPageProps) {
                             <div className="space-y-2.5">
                               {availableTechnicians.map((tech) => {
                                 const isAssignedToThisDiv =
-                                  project.teknisiList?.some(
-                                    (t: {
-                                      teknisiId: string;
-                                      divisi: string;
-                                    }) =>
-                                      t.teknisiId === tech.id &&
-                                      t.divisi === div.key,
+                                  currentAssignedSet.has(
+                                    `${div.key}_${tech.id}`,
                                   );
 
                                 return (
@@ -692,33 +754,48 @@ export default async function EditProjectPage({ params }: EditPageProps) {
                             <div className="pt-3 border-t border-gray-100 space-y-2.5">
                               <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
                                 <AlertCircle className="h-3 w-3 text-amber-500" />{" "}
-                                Sibuk di Project Lain
+                                Sibuk di Project Aktif Lain
                               </div>
 
                               <div className="space-y-2">
-                                {busyTechnicians.map((tech) => (
-                                  <div
-                                    key={tech.id}
-                                    className="p-3 rounded-2xl bg-amber-50/40 border border-amber-100 space-y-1.5 opacity-80"
-                                  >
-                                    <div className="flex items-center justify-between">
-                                      <span className="text-xs font-bold text-gray-800">
-                                        {tech.nama || "Teknisi"}
-                                      </span>
-                                      <span className="text-[9px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-bold">
-                                        Sibuk
-                                      </span>
+                                {busyTechnicians.map((tech) => {
+                                  const isAssignedToThisDiv =
+                                    currentAssignedSet.has(
+                                      `${div.key}_${tech.id}`,
+                                    );
+
+                                  return (
+                                    <div
+                                      key={tech.id}
+                                      className="p-3 rounded-2xl bg-amber-50/40 border border-amber-100 space-y-1.5"
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <label className="flex items-center gap-2 text-xs font-bold text-gray-800 cursor-pointer">
+                                          <input
+                                            type="checkbox"
+                                            name={`tech_${div.key}_${tech.id}`}
+                                            defaultChecked={Boolean(
+                                              isAssignedToThisDiv,
+                                            )}
+                                            className="w-4 h-4 rounded border-gray-300 text-[#800020] focus:ring-[#800020]"
+                                          />
+                                          <span>{tech.nama || "Teknisi"}</span>
+                                        </label>
+                                        <span className="text-[9px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-bold shrink-0">
+                                          Sibuk
+                                        </span>
+                                      </div>
+                                      <p className="text-[11px] text-amber-900/70 font-medium pl-6">
+                                        Project:{" "}
+                                        <span className="font-bold">
+                                          {tech.activeProjects
+                                            ?.map((p) => p.project.nama)
+                                            .join(", ")}
+                                        </span>
+                                      </p>
                                     </div>
-                                    <p className="text-[11px] text-amber-900/70 font-medium">
-                                      Project:{" "}
-                                      <span className="font-bold">
-                                        {tech.activeProjects
-                                          ?.map((p) => p.project.nama)
-                                          .join(", ")}
-                                      </span>
-                                    </p>
-                                  </div>
-                                ))}
+                                  );
+                                })}
                               </div>
                             </div>
                           )}
@@ -738,7 +815,7 @@ export default async function EditProjectPage({ params }: EditPageProps) {
           </div>
         </div>
 
-        {/* BAGIAN 3: KATEGORI & MODUL PEKERJAAN (DEADLINE & TANGGAL MULAI) */}
+        {/* BAGIAN 3: KATEGORI & MODUL PEKERJAAN */}
         <div className="bg-white p-6 md:p-8 rounded-3xl border border-gray-200 shadow-sm space-y-5">
           <div className="flex items-start gap-3">
             <div className="p-2.5 rounded-2xl bg-rose-50 text-[#800020] border border-rose-100 shrink-0">
