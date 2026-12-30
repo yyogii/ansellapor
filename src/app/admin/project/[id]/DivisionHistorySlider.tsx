@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  FolderKanban,
   Grid,
   Image as ImageIcon,
   Wind,
@@ -66,12 +67,20 @@ export function DivisionHistorySlider({
     [],
   );
 
+  const gridColsClass =
+    divisions.length <= 1
+      ? "grid-cols-1"
+      : divisions.length === 2
+        ? "grid-cols-1 xl:grid-cols-2"
+        : "grid-cols-1 xl:grid-cols-3";
+
   return (
     <>
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+      <div className={`grid ${gridColsClass} gap-6`}>
         {divisions.map((divName) => {
           const IconComponent =
-            divisionIcons[divName as keyof typeof divisionIcons] || Zap;
+            divisionIcons[divName as keyof typeof divisionIcons] ||
+            FolderKanban;
           const currentPage = Math.min(
             pageByDivision[divName] ?? 0,
             totalPages - 1,

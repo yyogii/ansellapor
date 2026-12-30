@@ -29,6 +29,37 @@ interface PageProps {
   }>;
 }
 
+interface ActiveCategoryMeta {
+  key: string; // contoh: "CAT:PENDAMPINGAN" atau "ELECTRICAL"
+  label: string; // contoh: "PENDAMPINGAN" atau "Electrical"
+  isCustom: boolean;
+  customName: string | null;
+  baseDivisi: "ELECTRICAL" | "CAGES" | "VENTILASI";
+  taskIds: Set<string>;
+}
+
+function parseCustomCategoryName(
+  subKategori: string | null | undefined,
+): string | null {
+  const clean = String(subKategori || "")
+    .trim()
+    .toUpperCase();
+  if (!clean.startsWith("CAT:")) return null;
+  const parts = clean.split(":").filter(Boolean);
+  return parts[1] || null;
+}
+
+function normalizeBaseDivisi(
+  raw: string | null | undefined,
+): "ELECTRICAL" | "CAGES" | "VENTILASI" {
+  const upper = String(raw || "")
+    .trim()
+    .toUpperCase();
+  if (upper.includes("CAGE")) return "CAGES";
+  if (upper.includes("VENT")) return "VENTILASI";
+  return "ELECTRICAL";
+}
+
 function extractPhotoUrls(laporan: unknown): string[] {
   const record = laporan as Record<string, unknown>;
   const candidates = [
@@ -111,7 +142,57 @@ export default async function DetailProjectPage({ params }: PageProps) {
     notFound();
   }
 
-  const divisions = ["Electrical", "Cages", "Ventilasi"] as const;
+  // Bangun daftar kategori/modul aktif HANYA dari masterPekerjaan project (fallback ke teknisiList jika kosong)
+  const categoryMap = new Map<string, ActiveCategoryMeta>();
+
+  for (const mp of project.masterPekerjaan) {
+    const customName = parseCustomCategoryName(mp.subKategori);
+    const baseDivisi = normalizeBaseDivisi(mp.kategori);
+
+    const key = customName ? `CAT:${customName}` : baseDivisi;
+    const label = customName
+      ? customName
+      : baseDivisi === "ELECTRICAL"
+        ? "Electrical"
+        : baseDivisi === "CAGES"
+          ? "Cages"
+          : "Ventilasi";
+
+    const existing = categoryMap.get(key) ?? {
+      key,
+      label,
+      isCustom: Boolean(customName),
+      customName,
+      baseDivisi,
+      taskIds: new Set<string>(),
+    };
+    existing.taskIds.add(mp.id);
+    categoryMap.set(key, existing);
+  }
+
+  if (categoryMap.size === 0) {
+    for (const item of project.teknisiList) {
+      const baseDivisi = normalizeBaseDivisi(item.divisi);
+      if (!categoryMap.has(baseDivisi)) {
+        categoryMap.set(baseDivisi, {
+          key: baseDivisi,
+          label:
+            baseDivisi === "ELECTRICAL"
+              ? "Electrical"
+              : baseDivisi === "CAGES"
+                ? "Cages"
+                : "Ventilasi",
+          isCustom: false,
+          customName: null,
+          baseDivisi,
+          taskIds: new Set<string>(),
+        });
+      }
+    }
+  }
+
+  const activeCategories = Array.from(categoryMap.values());
+  const divisions = activeCategories.map((c) => c.label);
 
   const uniqueDatesMap = new Map<string, string>();
   project.laporanHarian.forEach((lap) => {
@@ -131,29 +212,17 @@ export default async function DetailProjectPage({ params }: PageProps) {
 
   const divisionProgressMap: Record<string, number> = {};
 
-  divisions.forEach((divName) => {
-    const divMasterPekerjaan = project.masterPekerjaan.filter((mp) =>
-      mp.kategori?.toLowerCase().includes(divName.toLowerCase()),
-    );
-    const totalMasterCount = divMasterPekerjaan.length;
-
+  activeCategories.forEach((cat) => {
+    const totalMasterCount = cat.taskIds.size;
     if (totalMasterCount === 0) {
-      divisionProgressMap[divName] = 0;
+      divisionProgressMap[cat.label] = 0;
       return;
     }
 
-    const divReports = project.laporanHarian.filter((lap) => {
-      const techAssignment = project.teknisiList.find(
-        (t) => t.teknisiId === lap.teknisiId,
-      );
-      const divisiTech = techAssignment?.divisi || "";
-      return divisiTech.toLowerCase().includes(divName.toLowerCase());
-    });
-
     const completedTaskIds = new Set<string>();
-    divReports.forEach((lap) => {
+    project.laporanHarian.forEach((lap) => {
       lap.detailPekerjaan.forEach((det) => {
-        if (det.isCompleted) {
+        if (det.isCompleted && cat.taskIds.has(det.masterPekerjaanId)) {
           completedTaskIds.add(det.masterPekerjaanId);
         }
       });
@@ -162,15 +231,18 @@ export default async function DetailProjectPage({ params }: PageProps) {
     const percent = Math.round(
       (completedTaskIds.size / totalMasterCount) * 100,
     );
-    divisionProgressMap[divName] = Math.min(percent, 100);
+    divisionProgressMap[cat.label] = Math.min(percent, 100);
   });
 
-  const totalAccumulatedProgress = Math.round(
-    (divisionProgressMap["Electrical"] +
-      divisionProgressMap["Cages"] +
-      divisionProgressMap["Ventilasi"]) /
-      3,
-  );
+  const totalAccumulatedProgress =
+    activeCategories.length > 0
+      ? Math.round(
+          activeCategories.reduce(
+            (sum, cat) => sum + (divisionProgressMap[cat.label] ?? 0),
+            0,
+          ) / activeCategories.length,
+        )
+      : 0;
 
   const startDateIso =
     project.laporanHarian.length > 0
@@ -187,25 +259,28 @@ export default async function DetailProjectPage({ params }: PageProps) {
 
   const serializedDateGroups: SerializedDateGroup[] = sortedDateKeysDesc.map(
     (dateKey) => {
-      const laporanByDivision: Record<string, SerializedLaporanHarian[]> = {
-        Electrical: [],
-        Cages: [],
-        Ventilasi: [],
-      };
+      const laporanByDivision: Record<string, SerializedLaporanHarian[]> = {};
 
-      divisions.forEach((divName) => {
-        laporanByDivision[divName] = project.laporanHarian
+      activeCategories.forEach((cat) => {
+        laporanByDivision[cat.label] = project.laporanHarian
           .filter((lap) => {
             const lapDateKey = new Date(lap.tanggalLaporan)
               .toISOString()
               .split("T")[0];
             if (lapDateKey !== dateKey) return false;
 
+            const hasMatchingTask = lap.detailPekerjaan.some((det) =>
+              cat.taskIds.has(det.masterPekerjaanId),
+            );
+            if (hasMatchingTask) return true;
+
+            if (cat.isCustom) return false;
+
             const techAssignment = project.teknisiList.find(
               (t) => t.teknisiId === lap.teknisiId,
             );
-            const divisiTech = techAssignment?.divisi || "";
-            return divisiTech.toLowerCase().includes(divName.toLowerCase());
+            const divisiTech = normalizeBaseDivisi(techAssignment?.divisi);
+            return divisiTech === cat.baseDivisi;
           })
           .map((lap) => ({
             id: lap.id,
@@ -216,11 +291,17 @@ export default async function DetailProjectPage({ params }: PageProps) {
             jumlahTenagaBantu: lap.jumlahTenagaBantu,
             catatanHarian: lap.catatanHarian,
             fotoUrls: extractPhotoUrls(lap),
-            detailPekerjaan: lap.detailPekerjaan.map((det) => ({
-              id: det.id,
-              isCompleted: det.isCompleted,
-              namaTugas: det.masterPekerjaan.namaTugas,
-            })),
+            detailPekerjaan: lap.detailPekerjaan
+              .filter(
+                (det) =>
+                  cat.taskIds.size === 0 ||
+                  cat.taskIds.has(det.masterPekerjaanId),
+              )
+              .map((det) => ({
+                id: det.id,
+                isCompleted: det.isCompleted,
+                namaTugas: det.masterPekerjaan.namaTugas,
+              })),
           }));
       });
 
@@ -231,6 +312,13 @@ export default async function DetailProjectPage({ params }: PageProps) {
       };
     },
   );
+
+  const summaryGridCols =
+    activeCategories.length <= 1
+      ? "grid-cols-1 md:grid-cols-2"
+      : activeCategories.length === 2
+        ? "grid-cols-1 md:grid-cols-3"
+        : "grid-cols-1 md:grid-cols-4";
 
   return (
     <div className="p-6 md:p-10 space-y-8 bg-gray-50 w-full text-gray-800 selection:bg-[#800020] selection:text-white">
@@ -272,7 +360,6 @@ export default async function DetailProjectPage({ params }: PageProps) {
             Progress Sistem: {totalAccumulatedProgress}%
           </span>
 
-          {/* TOMBOL EDIT PROJECT */}
           <Link
             href={`/admin/project/${project.id}/edit`}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-extrabold bg-white text-[#800020] hover:bg-rose-50 transition-all shadow-md"
@@ -282,8 +369,10 @@ export default async function DetailProjectPage({ params }: PageProps) {
         </div>
       </div>
 
-      {/* AKUMULASI PROGRESS */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 bg-white p-6 rounded-3xl border border-gray-200/80 shadow-md">
+      {/* AKUMULASI PROGRESS (DINAMIS MENGIKUTI KATEGORI AKTIF) */}
+      <div
+        className={`grid ${summaryGridCols} gap-4 bg-white p-6 rounded-3xl border border-gray-200/80 shadow-md`}
+      >
         <div className="flex items-center gap-4 p-4 rounded-2xl bg-rose-50/50 border border-rose-100">
           <div className="p-3 bg-[#800020] text-white rounded-2xl shadow-sm">
             <TrendingUp className="h-6 w-6" />
@@ -299,7 +388,7 @@ export default async function DetailProjectPage({ params }: PageProps) {
         </div>
 
         {divisions.map((divName) => {
-          const val = divisionProgressMap[divName];
+          const val = divisionProgressMap[divName] ?? 0;
           return (
             <div
               key={divName}
@@ -433,7 +522,7 @@ export default async function DetailProjectPage({ params }: PageProps) {
             <Clock className="h-5 w-5" />
           </div>
           <h2 className="text-xl font-black text-gray-900">
-            Riwayat Laporan Harian Teknisi (Berdasarkan Divisi)
+            Riwayat Laporan Harian Teknisi (Berdasarkan Kategori Aktif)
           </h2>
         </div>
 
