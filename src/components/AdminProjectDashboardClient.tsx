@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import {
@@ -15,13 +16,32 @@ import {
   ArrowUpDown,
   CheckCircle2,
   Search,
+  CheckCheck,
+  Loader2,
 } from "lucide-react";
 import DeleteProjectButton from "@/components/DeleteProjectButton";
+import { selesaikanProjectAction } from "@/app/admin/project/actions";
 
 const DIVISIONS = ["ELECTRICAL", "VENTILASI", "CAGES"] as const;
 
 type FilterStatus = "ALL" | "AKTIF" | "TIDAK_AKTIF" | "SELESAI";
 type SortMode = "PRIORITY_ACTIVE" | "PROGRESS_DESC" | "DEADLINE_ASC";
+
+interface ActiveAssignment {
+  projectId: string;
+  projectNama: string;
+}
+
+interface TeknisiAssignmentSummary {
+  total: number;
+  electrical: number;
+  ventilasi: number;
+  cages: number;
+  shortText: string;
+  standbyCount: number;
+  otherProjectCount: number;
+  otherProjectNames: string[];
+}
 
 interface EnrichedProject {
   raw: any;
@@ -33,13 +53,7 @@ interface EnrichedProject {
     cages: number;
     total: number;
   };
-  teknisi: {
-    total: number;
-    electrical: number;
-    ventilasi: number;
-    cages: number;
-    shortText: string;
-  };
+  teknisi: TeknisiAssignmentSummary;
   targetDate: any;
 }
 
@@ -186,7 +200,10 @@ function formatDateId(dateInput: unknown) {
   });
 }
 
-function getTeknisiSummary(proj: any) {
+function getTeknisiSummary(
+  proj: any,
+  activeAssignmentsByTeknisi: Record<string, ActiveAssignment[]>,
+): TeknisiAssignmentSummary {
   const teknisiList = proj.teknisiList ?? [];
   const countElectrical = teknisiList.filter(
     (t: any) => normalize(t.divisi) === "ELECTRICAL",
@@ -198,30 +215,58 @@ function getTeknisiSummary(proj: any) {
     (t: any) => normalize(t.divisi) === "CAGES",
   ).length;
 
+  let standbyCount = 0;
+  let otherProjectCount = 0;
+  const otherProjectNamesSet = new Set<string>();
+
+  for (const t of teknisiList) {
+    const techId = String(t?.teknisiId ?? "");
+    const assignments = activeAssignmentsByTeknisi[techId] ?? [];
+    const otherActive = assignments.filter((a) => a.projectId !== proj.id);
+
+    if (otherActive.length > 0) {
+      otherProjectCount += 1;
+      for (const a of otherActive) {
+        if (a.projectNama) otherProjectNamesSet.add(a.projectNama);
+      }
+    } else {
+      standbyCount += 1;
+    }
+  }
+
   return {
     total: teknisiList.length,
     electrical: countElectrical,
     ventilasi: countVentilasi,
     cages: countCages,
     shortText: `${countElectrical} Elec | ${countVentilasi} Vent | ${countCages} Cage`,
+    standbyCount,
+    otherProjectCount,
+    otherProjectNames: Array.from(otherProjectNamesSet),
   };
 }
 
 export default function AdminProjectDashboardClient({
   projects = [],
+  activeAssignmentsByTeknisi = {},
 }: {
   projects: any[];
+  activeAssignmentsByTeknisi?: Record<string, ActiveAssignment[]>;
 }) {
+  const router = useRouter();
   const [statusFilter, setStatusFilter] = useState<FilterStatus>("ALL");
   const [sortMode, setSortMode] = useState<SortMode>("PRIORITY_ACTIVE");
   const [searchQuery, setSearchQuery] = useState("");
+  const [completingProjectId, setCompletingProjectId] = useState<string | null>(
+    null,
+  );
 
   const enrichedProjects: EnrichedProject[] = useMemo(() => {
     return projects.map((proj) => {
       const category = resolveProjectCategory(proj);
       const statusLabel = getDisplayStatusLabel(proj, category);
       const progress = calculateProjectProgress(proj);
-      const teknisi = getTeknisiSummary(proj);
+      const teknisi = getTeknisiSummary(proj, activeAssignmentsByTeknisi);
       const targetDate = proj.targetSelesai || proj.target || proj.createdAt;
 
       return {
@@ -233,7 +278,7 @@ export default function AdminProjectDashboardClient({
         targetDate,
       };
     });
-  }, [projects]);
+  }, [projects, activeAssignmentsByTeknisi]);
 
   const counts = useMemo(() => {
     return {
@@ -267,7 +312,7 @@ export default function AdminProjectDashboardClient({
     const categoryRank: Record<"AKTIF" | "TIDAK_AKTIF" | "SELESAI", number> = {
       AKTIF: 1,
       TIDAK_AKTIF: 2,
-      SELESAI: 3, // Selalu ditempatkan di bawah pada urutan prioritas
+      SELESAI: 3,
     };
 
     return [...filtered].sort((a, b) => {
@@ -288,7 +333,6 @@ export default function AdminProjectDashboardClient({
         return b.progress.total - a.progress.total;
       }
 
-      // DEADLINE_ASC
       if (statusFilter === "ALL") {
         const rankDiff = categoryRank[a.category] - categoryRank[b.category];
         if (rankDiff !== 0) return rankDiff;
@@ -302,6 +346,40 @@ export default function AdminProjectDashboardClient({
       return timeA - timeB;
     });
   }, [enrichedProjects, statusFilter, sortMode, searchQuery]);
+
+  const activeProjects = useMemo(
+    () =>
+      filteredAndSortedProjects.filter((item) => item.category !== "SELESAI"),
+    [filteredAndSortedProjects],
+  );
+
+  const completedProjects = useMemo(
+    () =>
+      filteredAndSortedProjects.filter((item) => item.category === "SELESAI"),
+    [filteredAndSortedProjects],
+  );
+
+  const handleSelesaikanProject = async (item: EnrichedProject) => {
+    const proj = item.raw;
+    const confirmed = window.confirm(
+      `Tandai project "${proj.nama}" sebagai Selesai? Teknisi tanpa project aktif lain akan berstatus Standby.`,
+    );
+    if (!confirmed) return;
+
+    setCompletingProjectId(proj.id);
+    try {
+      const res = await selesaikanProjectAction(proj.id);
+      if (!res?.success) {
+        alert(res?.error || "Gagal menyelesaikan project.");
+        return;
+      }
+      router.refresh();
+    } catch {
+      alert("Terjadi kesalahan saat menyelesaikan project.");
+    } finally {
+      setCompletingProjectId(null);
+    }
+  };
 
   const handleDownloadListPdf = () => {
     const doc = new jsPDF({
@@ -336,7 +414,7 @@ export default function AdminProjectDashboardClient({
       const quotation = item.raw.quotationNumber || item.raw.qty || "-";
       const statusText =
         item.category === "SELESAI"
-          ? `Selesai (${item.statusLabel})`
+          ? `Telah Selesai (${item.statusLabel})`
           : item.statusLabel;
 
       return [
@@ -409,10 +487,9 @@ export default function AdminProjectDashboardClient({
 
     const statusText =
       item.category === "SELESAI"
-        ? `Selesai (${item.statusLabel})`
+        ? `Telah Selesai (${item.statusLabel})`
         : item.statusLabel;
 
-    // Header
     doc.setFillColor(128, 0, 32);
     doc.rect(0, 0, 210, 28, "F");
 
@@ -429,7 +506,6 @@ export default function AdminProjectDashboardClient({
       21,
     );
 
-    // Informasi Umum Project
     autoTable(doc, {
       startY: 34,
       head: [["Field Informasi", "Detail Data"]],
@@ -452,7 +528,6 @@ export default function AdminProjectDashboardClient({
       },
     });
 
-    // Progress Per Divisi
     const afterInfoY = (doc as any).lastAutoTable?.finalY || 95;
     autoTable(doc, {
       startY: afterInfoY + 8,
@@ -469,7 +544,6 @@ export default function AdminProjectDashboardClient({
       },
     });
 
-    // Daftar Teknisi Ditugaskan
     const teknisiList = proj.teknisiList ?? [];
     if (teknisiList.length > 0) {
       const afterDivY = (doc as any).lastAutoTable?.finalY || 135;
@@ -488,7 +562,6 @@ export default function AdminProjectDashboardClient({
       });
     }
 
-    // History Laporan Pekerjaan & Tanggal Laporan (menggantikan Master Pekerjaan)
     const laporanList = [...(proj.laporanHarian ?? [])].sort(
       (a: any, b: any) => {
         const tA = new Date(a?.tanggalLaporan || a?.createdAt || 0).getTime();
@@ -579,6 +652,228 @@ export default function AdminProjectDashboardClient({
     doc.save(`project-${slug || "detail"}.pdf`);
   };
 
+  const renderProjectCard = (item: EnrichedProject) => {
+    const {
+      raw: proj,
+      category,
+      statusLabel,
+      progress,
+      teknisi,
+      targetDate,
+    } = item;
+
+    const isSelesai = category === "SELESAI";
+    const isAktif = category === "AKTIF";
+    const canComplete = isAktif && progress.total === 100;
+    const isCompleting = completingProjectId === proj.id;
+
+    return (
+      <div
+        key={proj.id}
+        className={`group flex flex-col justify-between gap-5 sm:gap-6 rounded-[24px] sm:rounded-[30px] border p-5 sm:p-6 md:p-7 shadow-sm transition-all hover:-translate-y-[1px] hover:shadow-lg lg:flex-row lg:items-center ${
+          isSelesai
+            ? "border-blue-200/80 bg-slate-50/80"
+            : "border-gray-200/80 bg-white"
+        }`}
+      >
+        {/* KOLOM 1 — INFORMASI PROJECT */}
+        <div className="min-w-[220px] sm:min-w-[260px] space-y-2 lg:max-w-xs">
+          <div className="flex items-center justify-between sm:justify-start gap-2.5 flex-wrap">
+            <h2 className="text-sm sm:text-base font-extrabold tracking-tight text-gray-900 transition-colors group-hover:text-[#800020] truncate">
+              {proj.nama}
+            </h2>
+
+            <span
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 sm:px-3 py-0.5 text-[10px] font-bold shrink-0 ${
+                isSelesai
+                  ? "border-blue-200 bg-blue-50 text-blue-700"
+                  : isAktif
+                    ? "border-emerald-200/60 bg-emerald-50 text-emerald-700"
+                    : "border-amber-200 bg-amber-50 text-amber-700"
+              }`}
+            >
+              {isSelesai && <CheckCircle2 className="h-3 w-3" />}
+              {isSelesai ? "Telah Selesai" : statusLabel}
+            </span>
+          </div>
+
+          <p className="flex items-center gap-1.5 text-xs font-medium text-gray-500">
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#800020]" />
+            <span className="truncate">{proj.lokasi || "-"}</span>
+          </p>
+
+          <p className="text-xs font-medium text-gray-400">
+            Quotation:{" "}
+            <span className="font-bold text-gray-700">
+              {proj.quotationNumber || proj.qty || "-"}
+            </span>
+          </p>
+
+          {isSelesai && teknisi.total > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {teknisi.standbyCount > 0 && (
+                <span className="inline-flex items-center rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                  {teknisi.standbyCount} Teknisi Standby
+                </span>
+              )}
+              {teknisi.otherProjectCount > 0 && (
+                <span
+                  title={teknisi.otherProjectNames.join(", ")}
+                  className="inline-flex items-center rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700"
+                >
+                  {teknisi.otherProjectCount} Di Project Lain
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* KOLOM 2 — AKUMULASI PROGRESS */}
+        <div className="flex-1 rounded-[20px] sm:rounded-[24px] border border-gray-100 bg-gray-50/70 p-3.5 sm:p-4">
+          <div className="space-y-2.5 sm:space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-gray-500">
+                Akumulasi Progress
+              </span>
+              <span className="text-xs font-black text-[#800020]">
+                {progress.total}%
+              </span>
+            </div>
+
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-gray-200/80">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#800020] via-[#950025] to-[#b00030] transition-all duration-700"
+                style={{ width: `${progress.total}%` }}
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 border-t border-gray-200/60 pt-2.5 sm:pt-3">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[9px] sm:text-[10px] font-medium text-gray-400">
+                    Electrical
+                  </span>
+                  <span className="text-[9px] sm:text-[10px] font-black text-gray-800">
+                    {progress.electrical}%
+                  </span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
+                  <div
+                    className="h-full rounded-full bg-[#800020]"
+                    style={{ width: `${progress.electrical}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[9px] sm:text-[10px] font-medium text-gray-400">
+                    Ventilasi
+                  </span>
+                  <span className="text-[9px] sm:text-[10px] font-black text-gray-800">
+                    {progress.ventilasi}%
+                  </span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
+                  <div
+                    className="h-full rounded-full bg-[#E11D48]"
+                    style={{ width: `${progress.ventilasi}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[9px] sm:text-[10px] font-medium text-gray-400">
+                    Cages
+                  </span>
+                  <span className="text-[9px] sm:text-[10px] font-black text-gray-800">
+                    {progress.cages}%
+                  </span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
+                  <div
+                    className="h-full rounded-full bg-[#F59E0B]"
+                    style={{ width: `${progress.cages}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* KOLOM 3 — DEADLINE & TEKNISI */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-col min-w-[200px] lg:min-w-[210px] justify-center gap-2.5 sm:gap-3 text-xs text-gray-600">
+          <div className="flex items-center gap-2.5 rounded-2xl border border-gray-100 bg-white px-3.5 py-2.5 shadow-sm">
+            <div className="rounded-xl border border-rose-100/60 bg-rose-50 p-2 text-[#800020]">
+              <Calendar className="h-3.5 w-3.5" />
+            </div>
+            <div>
+              <span className="block text-[9px] sm:text-[10px] font-bold uppercase leading-tight tracking-wide text-gray-400">
+                Deadline
+              </span>
+              <span className="font-bold text-gray-800 text-[11px] sm:text-xs">
+                {formatDateId(targetDate)}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 rounded-2xl border border-gray-100 bg-white px-3.5 py-2.5 shadow-sm">
+            <div className="rounded-xl border border-rose-100/60 bg-rose-50 p-2 text-[#800020]">
+              <Users className="h-3.5 w-3.5" />
+            </div>
+            <div>
+              <span className="block text-[9px] sm:text-[10px] font-bold uppercase leading-tight tracking-wide text-gray-400">
+                Teknisi ({teknisi.total} Orang)
+              </span>
+              <span className="block max-w-[160px] truncate font-bold text-gray-800 text-[11px] sm:text-xs">
+                {teknisi.shortText}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* KOLOM 4 — AKSI */}
+        <div className="flex shrink-0 items-center justify-end gap-2 pt-2 lg:pt-0 lg:justify-center border-t border-gray-100 lg:border-t-0 flex-wrap">
+          {canComplete && (
+            <button
+              type="button"
+              onClick={() => handleSelesaikanProject(item)}
+              disabled={isCompleting}
+              className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-emerald-300 bg-emerald-600 px-3.5 py-3 text-xs font-extrabold text-white shadow-sm transition-all hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+            >
+              {isCompleting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <CheckCheck className="h-4 w-4" />
+              )}
+              Selesaikan
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => handleDownloadSingleProjectPdf(item)}
+            title="Download PDF Project"
+            className="inline-flex items-center justify-center rounded-2xl border border-gray-200 bg-white p-3 text-gray-700 shadow-xs transition-all hover:border-[#800020] hover:bg-rose-50 hover:text-[#800020] cursor-pointer"
+          >
+            <FileDown className="h-4 w-4" />
+          </button>
+
+          <Link
+            href={`/admin/project/${proj.id}`}
+            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#800020] to-[#500010] px-4 py-3 text-xs font-bold text-white shadow-md transition-all hover:scale-[1.02] hover:opacity-95 active:scale-[0.98]"
+          >
+            Detail
+            <ArrowUpRight className="h-4 w-4" />
+          </Link>
+
+          <DeleteProjectButton projectId={proj.id} projectName={proj.nama} />
+        </div>
+      </div>
+    );
+  };
+
   const filterTabs: { key: FilterStatus; label: string; count: number }[] = [
     { key: "ALL", label: "Semua", count: counts.ALL },
     { key: "AKTIF", label: "Aktif", count: counts.AKTIF },
@@ -591,7 +886,6 @@ export default function AdminProjectDashboardClient({
       {/* ================= SORTLIST, PENCARIAN & DOWNLOAD PDF ================= */}
       <div className="rounded-[24px] sm:rounded-[30px] border border-gray-200/80 bg-white p-4 sm:p-5 shadow-sm space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          {/* Sortlist Filter Status */}
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-gray-600 mr-1">
               <Filter className="h-3.5 w-3.5 text-[#800020]" />
@@ -626,7 +920,6 @@ export default function AdminProjectDashboardClient({
             })}
           </div>
 
-          {/* Sort Order & Export PDF */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
             <div className="relative">
               <ArrowUpDown className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
@@ -658,7 +951,6 @@ export default function AdminProjectDashboardClient({
           </div>
         </div>
 
-        {/* Search Input */}
         <div className="relative">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <input
@@ -672,213 +964,56 @@ export default function AdminProjectDashboardClient({
       </div>
 
       {/* ================= DAFTAR PROJECT ================= */}
-      <div className="grid grid-cols-1 gap-4 sm:gap-5">
-        {filteredAndSortedProjects.length === 0 ? (
-          <div className="space-y-3 rounded-[24px] sm:rounded-[30px] border border-dashed border-gray-300 bg-white p-12 sm:p-16 text-center shadow-sm">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-rose-100 bg-rose-50 text-[#800020]">
-              <Building2 className="h-8 w-8" />
-            </div>
-
-            <div className="space-y-1">
-              <h3 className="text-sm font-bold text-gray-900">
-                Tidak ada project yang cocok
-              </h3>
-              <p className="text-xs font-medium text-gray-500">
-                Coba ubah filter sortlist atau kata kunci pencarian.
-              </p>
-            </div>
+      {filteredAndSortedProjects.length === 0 ? (
+        <div className="space-y-3 rounded-[24px] sm:rounded-[30px] border border-dashed border-gray-300 bg-white p-12 sm:p-16 text-center shadow-sm">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-rose-100 bg-rose-50 text-[#800020]">
+            <Building2 className="h-8 w-8" />
           </div>
-        ) : (
-          filteredAndSortedProjects.map((item) => {
-            const {
-              raw: proj,
-              category,
-              statusLabel,
-              progress,
-              teknisi,
-              targetDate,
-            } = item;
 
-            const isSelesai = category === "SELESAI";
-            const isAktif = category === "AKTIF";
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold text-gray-900">
+              Tidak ada project yang cocok
+            </h3>
+            <p className="text-xs font-medium text-gray-500">
+              Coba ubah filter sortlist atau kata kunci pencarian.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-8">
+          {activeProjects.length > 0 && (
+            <div className="grid grid-cols-1 gap-4 sm:gap-5">
+              {activeProjects.map((item) => renderProjectCard(item))}
+            </div>
+          )}
 
-            return (
-              <div
-                key={proj.id}
-                className={`group flex flex-col justify-between gap-5 sm:gap-6 rounded-[24px] sm:rounded-[30px] border p-5 sm:p-6 md:p-7 shadow-sm transition-all hover:-translate-y-[1px] hover:shadow-lg lg:flex-row lg:items-center ${
-                  isSelesai
-                    ? "border-slate-200 bg-slate-50/70"
-                    : "border-gray-200/80 bg-white"
-                }`}
-              >
-                {/* KOLOM 1 — INFORMASI PROJECT */}
-                <div className="min-w-[220px] sm:min-w-[260px] space-y-2 lg:max-w-xs">
-                  <div className="flex items-center justify-between sm:justify-start gap-2.5">
-                    <h2 className="text-sm sm:text-base font-extrabold tracking-tight text-gray-900 transition-colors group-hover:text-[#800020] truncate">
-                      {proj.nama}
-                    </h2>
-
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 sm:px-3 py-0.5 text-[10px] font-bold shrink-0 ${
-                        isSelesai
-                          ? "border-blue-200 bg-blue-50 text-blue-700"
-                          : isAktif
-                            ? "border-emerald-200/60 bg-emerald-50 text-emerald-700"
-                            : "border-amber-200 bg-amber-50 text-amber-700"
-                      }`}
-                    >
-                      {isSelesai && <CheckCircle2 className="h-3 w-3" />}
-                      {isSelesai ? `Selesai • ${statusLabel}` : statusLabel}
-                    </span>
-                  </div>
-
-                  <p className="flex items-center gap-1.5 text-xs font-medium text-gray-500">
-                    <MapPin className="h-3.5 w-3.5 shrink-0 text-[#800020]" />
-                    <span className="truncate">{proj.lokasi || "-"}</span>
-                  </p>
-
-                  <p className="text-xs font-medium text-gray-400">
-                    Quotation:{" "}
-                    <span className="font-bold text-gray-700">
-                      {proj.quotationNumber || proj.qty || "-"}
-                    </span>
-                  </p>
-                </div>
-
-                {/* KOLOM 2 — AKUMULASI PROGRESS */}
-                <div className="flex-1 rounded-[20px] sm:rounded-[24px] border border-gray-100 bg-gray-50/70 p-3.5 sm:p-4">
-                  <div className="space-y-2.5 sm:space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-gray-500">
-                        Akumulasi Progress
-                      </span>
-                      <span className="text-xs font-black text-[#800020]">
-                        {progress.total}%
-                      </span>
-                    </div>
-
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-gray-200/80">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#800020] via-[#950025] to-[#b00030] transition-all duration-700"
-                        style={{ width: `${progress.total}%` }}
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-2 border-t border-gray-200/60 pt-2.5 sm:pt-3">
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-[9px] sm:text-[10px] font-medium text-gray-400">
-                            Electrical
-                          </span>
-                          <span className="text-[9px] sm:text-[10px] font-black text-gray-800">
-                            {progress.electrical}%
-                          </span>
-                        </div>
-                        <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
-                          <div
-                            className="h-full rounded-full bg-[#800020]"
-                            style={{ width: `${progress.electrical}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-[9px] sm:text-[10px] font-medium text-gray-400">
-                            Ventilasi
-                          </span>
-                          <span className="text-[9px] sm:text-[10px] font-black text-gray-800">
-                            {progress.ventilasi}%
-                          </span>
-                        </div>
-                        <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
-                          <div
-                            className="h-full rounded-full bg-[#E11D48]"
-                            style={{ width: `${progress.ventilasi}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-[9px] sm:text-[10px] font-medium text-gray-400">
-                            Cages
-                          </span>
-                          <span className="text-[9px] sm:text-[10px] font-black text-gray-800">
-                            {progress.cages}%
-                          </span>
-                        </div>
-                        <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
-                          <div
-                            className="h-full rounded-full bg-[#F59E0B]"
-                            style={{ width: `${progress.cages}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
+          {completedProjects.length > 0 && (
+            <section className="space-y-4 pt-6 border-t border-slate-200">
+              <div className="flex items-center justify-between gap-3 px-1 flex-wrap">
+                <div className="flex items-center gap-2.5">
+                  <CheckCircle2 className="h-5 w-5 text-blue-600 shrink-0" />
+                  <div>
+                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                      Project Telah Selesai
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Status project sudah selesai dan diposisikan di bagian
+                      paling bawah.
+                    </p>
                   </div>
                 </div>
-
-                {/* KOLOM 3 — DEADLINE & TEKNISI */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-col min-w-[200px] lg:min-w-[210px] justify-center gap-2.5 sm:gap-3 text-xs text-gray-600">
-                  <div className="flex items-center gap-2.5 rounded-2xl border border-gray-100 bg-white px-3.5 py-2.5 shadow-sm">
-                    <div className="rounded-xl border border-rose-100/60 bg-rose-50 p-2 text-[#800020]">
-                      <Calendar className="h-3.5 w-3.5" />
-                    </div>
-                    <div>
-                      <span className="block text-[9px] sm:text-[10px] font-bold uppercase leading-tight tracking-wide text-gray-400">
-                        Deadline
-                      </span>
-                      <span className="font-bold text-gray-800 text-[11px] sm:text-xs">
-                        {formatDateId(targetDate)}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2.5 rounded-2xl border border-gray-100 bg-white px-3.5 py-2.5 shadow-sm">
-                    <div className="rounded-xl border border-rose-100/60 bg-rose-50 p-2 text-[#800020]">
-                      <Users className="h-3.5 w-3.5" />
-                    </div>
-                    <div>
-                      <span className="block text-[9px] sm:text-[10px] font-bold uppercase leading-tight tracking-wide text-gray-400">
-                        Teknisi ({teknisi.total} Orang)
-                      </span>
-                      <span className="block max-w-[160px] truncate font-bold text-gray-800 text-[11px] sm:text-xs">
-                        {teknisi.shortText}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* KOLOM 4 — AKSI */}
-                <div className="flex shrink-0 items-center justify-end gap-2 pt-2 lg:pt-0 lg:justify-center border-t border-gray-100 lg:border-t-0">
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadSingleProjectPdf(item)}
-                    title="Download PDF Project"
-                    className="inline-flex items-center justify-center rounded-2xl border border-gray-200 bg-white p-3 text-gray-700 shadow-xs transition-all hover:border-[#800020] hover:bg-rose-50 hover:text-[#800020] cursor-pointer"
-                  >
-                    <FileDown className="h-4 w-4" />
-                  </button>
-
-                  <Link
-                    href={`/admin/project/${proj.id}`}
-                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#800020] to-[#500010] px-4 py-3 text-xs font-bold text-white shadow-md transition-all hover:scale-[1.02] hover:opacity-95 active:scale-[0.98]"
-                  >
-                    Detail
-                    <ArrowUpRight className="h-4 w-4" />
-                  </Link>
-
-                  <DeleteProjectButton
-                    projectId={proj.id}
-                    projectName={proj.nama}
-                  />
-                </div>
+                <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-black text-blue-700">
+                  {completedProjects.length} Project Selesai
+                </span>
               </div>
-            );
-          })
-        )}
-      </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:gap-5">
+                {completedProjects.map((item) => renderProjectCard(item))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
     </div>
   );
 }

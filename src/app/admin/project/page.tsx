@@ -39,7 +39,30 @@ export default async function AdminProjectPage() {
     console.error("Gagal mengambil data project:", error);
   }
 
+  // Hitung assignment project yang masih "Aktif" per teknisi
+  const activeAssignmentsByTeknisi: Record<
+    string,
+    { projectId: string; projectNama: string }[]
+  > = {};
+
+  for (const proj of projects) {
+    if (proj.status !== "Aktif") continue;
+    for (const assign of proj.teknisiList || []) {
+      const techId = assign.teknisiId;
+      if (!activeAssignmentsByTeknisi[techId]) {
+        activeAssignmentsByTeknisi[techId] = [];
+      }
+      activeAssignmentsByTeknisi[techId].push({
+        projectId: proj.id,
+        projectNama: proj.nama,
+      });
+    }
+  }
+
   const serializedProjects = JSON.parse(JSON.stringify(projects || []));
+  const serializedAssignments = JSON.parse(
+    JSON.stringify(activeAssignmentsByTeknisi),
+  );
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 sm:space-y-8 pb-12 font-sans px-2 sm:px-0">
@@ -73,7 +96,10 @@ export default async function AdminProjectPage() {
         <div className="pointer-events-none absolute -left-20 -top-20 h-48 w-48 rounded-full bg-white/5 blur-3xl" />
       </div>
 
-      <AdminProjectDashboardClient projects={serializedProjects} />
+      <AdminProjectDashboardClient
+        projects={serializedProjects}
+        activeAssignmentsByTeknisi={serializedAssignments}
+      />
     </div>
   );
 }
