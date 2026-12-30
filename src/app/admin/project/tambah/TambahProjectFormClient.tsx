@@ -21,6 +21,8 @@ import {
   MessageSquare,
   AlertTriangle,
   X,
+  FolderPlus,
+  Lock,
 } from "lucide-react";
 import { createProjectAction, type CreateProjectFieldError } from "./actions";
 
@@ -30,12 +32,27 @@ interface TeknisiOption {
   divisi: string | null;
 }
 
+export interface CustomKategoriModulOption {
+  id: string; // contoh: "CUSTOM:SERVICE"
+  label: string; // contoh: "SERVICE"
+  desc?: string;
+  taskCount?: number;
+}
+
+export interface ActiveTeknisiProjectInfo {
+  projectId: string;
+  projectNama: string;
+  status?: string | null;
+}
+
 interface TambahProjectFormClientProps {
   teknisiCagesList: TeknisiOption[];
   teknisiVentilasiList: TeknisiOption[];
   teknisiElectricalList: TeknisiOption[];
   tipeProjectOptions: string[];
   kuantitasOptions: string[];
+  customKategoriItems?: CustomKategoriModulOption[];
+  activeProjectByTeknisi?: Record<string, ActiveTeknisiProjectInfo>;
   initialError?: string;
 }
 
@@ -78,10 +95,6 @@ const KATEGORI_ITEMS = [
   },
 ];
 
-const KATEGORI_LABEL_MAP = Object.fromEntries(
-  KATEGORI_ITEMS.map((item) => [item.id, item.label]),
-);
-
 function isValidWaClient(url: string): boolean {
   try {
     const parsed = new URL(url);
@@ -104,6 +117,8 @@ export default function TambahProjectFormClient({
   teknisiElectricalList,
   tipeProjectOptions,
   kuantitasOptions,
+  customKategoriItems = [],
+  activeProjectByTeknisi = {},
   initialError,
 }: TambahProjectFormClientProps) {
   const router = useRouter();
@@ -116,6 +131,34 @@ export default function TambahProjectFormClient({
     [],
   );
   const [missingDates, setMissingDates] = useState<string[]>([]);
+  const [selectedTeknisi, setSelectedTeknisi] = useState<{
+    teknisi_cages: string;
+    teknisi_ventilasi: string;
+    teknisi_electrical: string;
+  }>({
+    teknisi_cages: "",
+    teknisi_ventilasi: "",
+    teknisi_electrical: "",
+  });
+
+  const allKategoriItems = [
+    ...KATEGORI_ITEMS,
+    ...customKategoriItems.map((c) => ({
+      id: c.id,
+      label: c.label,
+      desc:
+        c.desc ??
+        (typeof c.taskCount === "number"
+          ? `Master pekerjaan (${c.taskCount} tugas)`
+          : "Kategori pekerjaan tambahan"),
+      icon: FolderPlus,
+      isCustom: true,
+    })),
+  ];
+
+  const kategoriLabelMap: Record<string, string> = Object.fromEntries(
+    allKategoriItems.map((item) => [item.id, item.label]),
+  );
 
   const missingFieldSet = new Set(missingFields.map((f) => f.field));
 
@@ -158,6 +201,65 @@ export default function TambahProjectFormClient({
     }
   }
 
+  function renderTeknisiSelect(
+    name: "teknisi_cages" | "teknisi_ventilasi" | "teknisi_electrical",
+    label: string,
+    list: TeknisiOption[],
+  ) {
+    const currentVal = selectedTeknisi[name];
+    const currentActiveInfo = currentVal
+      ? activeProjectByTeknisi[currentVal]
+      : undefined;
+
+    return (
+      <div className="space-y-2">
+        <label className="block text-xs font-bold text-gray-700">
+          {label} <span className="text-[#800020]">*</span>
+        </label>
+        <select
+          name={name}
+          value={currentVal}
+          onChange={(e) => {
+            const val = e.target.value;
+            if (val && activeProjectByTeknisi[val]) {
+              setPopupError(
+                `${label} sedang terikat pada project "${activeProjectByTeknisi[val].projectNama}" dan dikunci.`,
+              );
+              return;
+            }
+            setSelectedTeknisi((prev) => ({ ...prev, [name]: val }));
+            clearFieldError(name);
+          }}
+          className={fieldClass(name)}
+        >
+          <option value="" className="text-gray-400">
+            Pilih teknisi
+          </option>
+          {list.map((t) => {
+            const activeProj = activeProjectByTeknisi[t.id];
+            const isLocked = Boolean(activeProj);
+            return (
+              <option key={t.id} value={t.id} disabled={isLocked}>
+                {isLocked
+                  ? `${t.nama} — Terkunci (Project: ${activeProj.projectNama})`
+                  : t.nama}
+              </option>
+            );
+          })}
+        </select>
+
+        {currentActiveInfo && (
+          <div className="flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5 text-[11px] font-semibold text-amber-800">
+            <Lock className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">
+              Project aktif: {currentActiveInfo.projectNama}
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
@@ -197,6 +299,29 @@ export default function TambahProjectFormClient({
         label:
           "Link Grup WhatsApp Project (format https://chat.whatsapp.com/...)",
       });
+    }
+
+    const lockedConflicts = (
+      [
+        ["teknisi_cages", "Teknisi Cages"],
+        ["teknisi_ventilasi", "Teknisi Ventilasi"],
+        ["teknisi_electrical", "Teknisi Electrical"],
+      ] as const
+    )
+      .map(([field, label]) => {
+        const id = ((formData.get(field) as string | null) ?? "").trim();
+        const active = id ? activeProjectByTeknisi[id] : undefined;
+        return active
+          ? `${label} sedang aktif di project "${active.projectNama}"`
+          : null;
+      })
+      .filter((x): x is string => Boolean(x));
+
+    if (lockedConflicts.length > 0) {
+      setPopupError(
+        `Teknisi terkunci karena sudah memiliki project: ${lockedConflicts.join(", ")}.`,
+      );
+      return;
     }
 
     const checked = formData.getAll("pekerjaan") as string[];
@@ -250,7 +375,7 @@ export default function TambahProjectFormClient({
                 </div>
                 <div>
                   <h3 className="text-sm font-extrabold text-gray-900">
-                    Data Belum Lengkap
+                    Perhatian
                   </h3>
                   <p className="text-xs text-gray-500 mt-0.5">{popupError}</p>
                 </div>
@@ -287,7 +412,7 @@ export default function TambahProjectFormClient({
                     </p>
                     <ul className="list-disc list-inside text-xs text-gray-800 font-medium space-y-0.5">
                       {missingDates.map((id) => (
-                        <li key={id}>{KATEGORI_LABEL_MAP[id] ?? id}</li>
+                        <li key={id}>{kategoriLabelMap[id] ?? id}</li>
                       ))}
                     </ul>
                   </div>
@@ -494,14 +619,15 @@ export default function TambahProjectFormClient({
                   Kategori & Modul Pekerjaan (Deadline & Tanggal Mulai)
                 </h2>
                 <p className="text-xs text-gray-400 font-medium mt-0.5">
-                  Centang kategori yang dibutuhkan lalu tentukan target hari
-                  pengerjaan dan tanggal mulainya untuk dashboard teknisi.
+                  Centang kategori yang dibutuhkan (termasuk kategori baru dari
+                  Master Pekerjaan) lalu tentukan target hari dan tanggal
+                  mulainya.
                 </p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {KATEGORI_ITEMS.map((item) => {
+              {allKategoriItems.map((item) => {
                 const IconComponent = item.icon;
                 const isMissing = missingDates.includes(item.id);
                 return (
@@ -513,16 +639,16 @@ export default function TambahProjectFormClient({
                         : "border-gray-200/80 hover:border-rose-300"
                     }`}
                   >
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="p-2 bg-rose-50 text-[#800020] rounded-xl border border-rose-100">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="p-2 bg-rose-50 text-[#800020] rounded-xl border border-rose-100 shrink-0">
                           <IconComponent className="h-4 w-4" />
                         </div>
-                        <div>
-                          <p className="text-xs font-bold text-gray-900">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-gray-900 truncate">
                             {item.label}
                           </p>
-                          <p className="text-[11px] text-gray-400 font-medium">
+                          <p className="text-[11px] text-gray-400 font-medium truncate">
                             {item.desc}
                           </p>
                         </div>
@@ -531,7 +657,7 @@ export default function TambahProjectFormClient({
                         type="checkbox"
                         name="pekerjaan"
                         value={item.id}
-                        className="rounded-md text-[#800020] focus:ring-[#800020] h-4 w-4 border-gray-300 cursor-pointer"
+                        className="rounded-md text-[#800020] focus:ring-[#800020] h-4 w-4 border-gray-300 cursor-pointer shrink-0"
                       />
                     </div>
 
@@ -588,75 +714,28 @@ export default function TambahProjectFormClient({
                   Alokasi Tim Teknisi Lapangan
                 </h2>
                 <p className="text-xs text-gray-400 font-medium mt-0.5">
-                  Pilih teknisi yang akan ditugaskan untuk setiap kategori
-                  pekerjaan.
+                  Pilih teknisi yang akan ditugaskan. Teknisi yang sudah punya
+                  project aktif otomatis dikunci.
                 </p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="space-y-2">
-                <label className="block text-xs font-bold text-gray-700">
-                  Teknisi Cages <span className="text-[#800020]">*</span>
-                </label>
-                <select
-                  name="teknisi_cages"
-                  defaultValue=""
-                  onChange={() => clearFieldError("teknisi_cages")}
-                  className={fieldClass("teknisi_cages")}
-                >
-                  <option value="" className="text-gray-400">
-                    Pilih teknisi
-                  </option>
-                  {teknisiCagesList.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.nama}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-2">
-                <label className="block text-xs font-bold text-gray-700">
-                  Teknisi Ventilasi <span className="text-[#800020]">*</span>
-                </label>
-                <select
-                  name="teknisi_ventilasi"
-                  defaultValue=""
-                  onChange={() => clearFieldError("teknisi_ventilasi")}
-                  className={fieldClass("teknisi_ventilasi")}
-                >
-                  <option value="" className="text-gray-400">
-                    Pilih teknisi
-                  </option>
-                  {teknisiVentilasiList.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.nama}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-2">
-                <label className="block text-xs font-bold text-gray-700">
-                  Teknisi Electrical <span className="text-[#800020]">*</span>
-                </label>
-                <select
-                  name="teknisi_electrical"
-                  defaultValue=""
-                  onChange={() => clearFieldError("teknisi_electrical")}
-                  className={fieldClass("teknisi_electrical")}
-                >
-                  <option value="" className="text-gray-400">
-                    Pilih teknisi
-                  </option>
-                  {teknisiElectricalList.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.nama}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {renderTeknisiSelect(
+                "teknisi_cages",
+                "Teknisi Cages",
+                teknisiCagesList,
+              )}
+              {renderTeknisiSelect(
+                "teknisi_ventilasi",
+                "Teknisi Ventilasi",
+                teknisiVentilasiList,
+              )}
+              {renderTeknisiSelect(
+                "teknisi_electrical",
+                "Teknisi Electrical",
+                teknisiElectricalList,
+              )}
             </div>
           </div>
 
@@ -731,8 +810,8 @@ export default function TambahProjectFormClient({
             </div>
             <p className="text-xs text-gray-400 leading-relaxed font-medium">
               Semua kolom bertanda bintang merah (*) termasuk Link Grup WA dan
-              tim teknisi wajib diisi. Hanya Keterangan / Catatan Project yang
-              opsional.
+              tim teknisi wajib diisi. Teknisi yang sedang aktif di project lain
+              akan dikunci otomatis.
             </p>
           </div>
 
@@ -750,8 +829,8 @@ export default function TambahProjectFormClient({
                 <Building2 className="h-6 w-6 text-gray-400" />
               </div>
               <p className="text-xs text-gray-400 font-medium leading-relaxed">
-                Data project dan target pengerjaan spesifik akan otomatis
-                terhubung ke akun masing-masing teknisi.
+                Data project, modul kategori baru, dan target pengerjaan akan
+                otomatis terhubung ke akun teknisi yang dipilih.
               </p>
             </div>
           </div>

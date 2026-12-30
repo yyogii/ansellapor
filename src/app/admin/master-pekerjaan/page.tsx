@@ -418,8 +418,7 @@ export default async function MasterPekerjaanPage({
                 Master Pekerjaan Global
               </h1>
               <p className="text-xs sm:text-sm text-rose-100/80 max-w-xl font-medium leading-relaxed">
-                Kelola daftar standar pekerjaan dan kategori tambahan (seperti
-                Service, Pendampingan, atau Lansir) untuk semua project teknisi.
+                Kelola daftar standar pekerjaan dan kategori tambahan
               </p>
             </div>
           </div>

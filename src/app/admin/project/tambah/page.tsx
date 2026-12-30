@@ -1,7 +1,22 @@
 import { db } from "@/lib/db";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import TambahProjectFormClient from "./TambahProjectFormClient";
+import TambahProjectFormClient, {
+  type ActiveTeknisiProjectInfo,
+  type CustomKategoriModulOption,
+} from "./TambahProjectFormClient";
+
+export const dynamic = "force-dynamic";
+
+function parseCustomCategoryLabel(
+  subKategori: string | null | undefined,
+): string | null {
+  if (!subKategori) return null;
+  const clean = subKategori.trim().toUpperCase();
+  if (!clean.startsWith("CAT:")) return null;
+  const parts = clean.split(":").filter(Boolean);
+  return parts[1] || null;
+}
 
 export default async function TambahProjectPage({
   searchParams,
@@ -14,6 +29,7 @@ export default async function TambahProjectPage({
   const teknisiList = await db.user.findMany({
     where: { role: "TEKNISI" },
     select: { id: true, nama: true, divisi: true },
+    orderBy: { nama: "asc" },
   });
 
   const teknisiCagesList = teknisiList.filter((t) => t.divisi === "CAGES");
@@ -23,6 +39,70 @@ export default async function TambahProjectPage({
   const teknisiElectricalList = teknisiList.filter(
     (t) => t.divisi === "ELECTRICAL",
   );
+
+  // Ambil kategori pekerjaan baru dari Master Pekerjaan Global (format CAT:<NAMA>)
+  let customKategoriItems: CustomKategoriModulOption[] = [];
+  try {
+    const masterRows = await db.masterPekerjaanGlobal.findMany({
+      where: {
+        subKategori: { startsWith: "CAT:" },
+      },
+      select: { subKategori: true },
+    });
+
+    const countMap = new Map<string, number>();
+    for (const row of masterRows) {
+      const label = parseCustomCategoryLabel(row.subKategori);
+      if (!label) continue;
+      countMap.set(label, (countMap.get(label) ?? 0) + 1);
+    }
+
+    customKategoriItems = Array.from(countMap.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([label, taskCount]) => ({
+        id: `CUSTOM:${label}`,
+        label,
+        desc: `Master pekerjaan (${taskCount} tugas)`,
+        taskCount,
+      }));
+  } catch (err) {
+    console.error("Gagal memuat kategori master tambahan:", err);
+  }
+
+  // Ambil info project aktif dari tabel join ProjectTechnician untuk mengunci teknisi
+  const activeProjectByTeknisi: Record<string, ActiveTeknisiProjectInfo> = {};
+  try {
+    const assignments = await db.projectTechnician.findMany({
+      where: {
+        project: {
+          status: {
+            notIn: ["Selesai", "SELESAI", "Completed", "Dibatalkan", "Batal"],
+          },
+        },
+      },
+      select: {
+        teknisiId: true,
+        project: {
+          select: { id: true, nama: true, status: true },
+        },
+      },
+      orderBy: { project: { createdAt: "desc" } },
+    });
+
+    for (const row of assignments) {
+      const teknisiId = String(row.teknisiId || "").trim();
+      if (!teknisiId) continue;
+      if (!activeProjectByTeknisi[teknisiId]) {
+        activeProjectByTeknisi[teknisiId] = {
+          projectId: row.project.id,
+          projectNama: row.project.nama,
+          status: row.project.status,
+        };
+      }
+    }
+  } catch (err) {
+    console.error("Gagal memuat project aktif teknisi:", err);
+  }
 
   const tipeProjectOptions = [
     "Layer A Open",
@@ -88,6 +168,8 @@ export default async function TambahProjectPage({
         teknisiElectricalList={teknisiElectricalList}
         tipeProjectOptions={tipeProjectOptions}
         kuantitasOptions={kuantitasOptions}
+        customKategoriItems={customKategoriItems}
+        activeProjectByTeknisi={activeProjectByTeknisi}
         initialError={errorMessage}
       />
     </div>

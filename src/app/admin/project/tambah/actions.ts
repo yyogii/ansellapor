@@ -35,6 +35,34 @@ function isValidWhatsAppUrl(url: string): boolean {
   }
 }
 
+function normalizeToken(value: string | null | undefined): string {
+  return String(value || "")
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, "_")
+    .replace(/[^A-Z0-9_:]/g, "");
+}
+
+function parseCustomCategory(raw: string): string | null {
+  const clean = normalizeToken(raw);
+  if (clean.startsWith("CUSTOM:")) {
+    return clean.replace(/^CUSTOM:/, "").split(":")[0] || null;
+  }
+  return null;
+}
+
+function decodeGlobalSubCategory(subKategori: string | null | undefined): {
+  isCustom: boolean;
+  customName: string | null;
+} {
+  const clean = normalizeToken(subKategori);
+  if (!clean.startsWith("CAT:")) {
+    return { isCustom: false, customName: null };
+  }
+  const parts = clean.split(":").filter(Boolean);
+  return { isCustom: true, customName: parts[1] || null };
+}
+
 export async function createProjectAction(
   formData: FormData,
 ): Promise<CreateProjectActionResult> {
@@ -129,6 +157,40 @@ export async function createProjectAction(
       };
     }
 
+    // Cek lock teknisi yang sudah terikat pada project aktif
+    const requestedTeknisiIds = Array.from(
+      new Set([
+        ...teknisiCages.slice(0, 3),
+        ...teknisiVentilasi.slice(0, 2),
+        ...teknisiElectrical.slice(0, 2),
+      ]),
+    );
+
+    const activeAssignments = await db.projectTechnician.findMany({
+      where: {
+        teknisiId: { in: requestedTeknisiIds },
+        project: {
+          status: {
+            notIn: ["Selesai", "SELESAI", "Completed", "Dibatalkan", "Batal"],
+          },
+        },
+      },
+      select: {
+        teknisiId: true,
+        project: { select: { nama: true } },
+      },
+    });
+
+    if (activeAssignments.length > 0) {
+      const conflicts = activeAssignments.map(
+        (a) => `${a.teknisiId} (project: ${a.project.nama})`,
+      );
+      return {
+        ok: false,
+        error: `Ada teknisi yang terkunci karena sudah memiliki project aktif: ${conflicts.join(", ")}.`,
+      };
+    }
+
     const selectedKategoriList = formData.getAll("pekerjaan") as string[];
     const missingDates: string[] = [];
 
@@ -198,12 +260,24 @@ export async function createProjectAction(
           : null;
 
         let matchedTasks: any[] = [];
+        const customCategory = parseCustomCategory(item);
 
-        if (item === "CAGES") {
-          matchedTasks = allGlobalTasks.filter((t) => t.kategori === "CAGES");
+        if (customCategory) {
+          matchedTasks = allGlobalTasks.filter((t) => {
+            const decoded = decodeGlobalSubCategory(t.subKategori);
+            return decoded.isCustom && decoded.customName === customCategory;
+          });
+        } else if (item === "CAGES") {
+          matchedTasks = allGlobalTasks.filter(
+            (t) =>
+              t.kategori === "CAGES" &&
+              !decodeGlobalSubCategory(t.subKategori).isCustom,
+          );
         } else if (item === "ELECTRICAL") {
           matchedTasks = allGlobalTasks.filter(
-            (t) => t.kategori === "ELECTRICAL",
+            (t) =>
+              t.kategori === "ELECTRICAL" &&
+              !decodeGlobalSubCategory(t.subKategori).isCustom,
           );
         } else if (item.startsWith("VENTILASI_")) {
           const subKatKey = item.replace("VENTILASI_", "");
@@ -216,6 +290,7 @@ export async function createProjectAction(
           matchedTasks = allGlobalTasks.filter(
             (t) =>
               t.kategori === "VENTILASI" &&
+              !decodeGlobalSubCategory(t.subKategori).isCustom &&
               String(t.subKategori || "")
                 .toLowerCase()
                 .includes(dbSubKat),
@@ -232,6 +307,17 @@ export async function createProjectAction(
               targetHari: targetHariPekerjaan,
               tanggalMulai,
             })),
+          });
+        } else if (customCategory) {
+          await db.masterPekerjaanProject.create({
+            data: {
+              projectId: newProject.id,
+              kategori: "ELECTRICAL",
+              subKategori: `CAT:${customCategory}`,
+              namaTugas: customCategory.replace(/_/g, " "),
+              targetHari: targetHariPekerjaan,
+              tanggalMulai,
+            },
           });
         }
       }
