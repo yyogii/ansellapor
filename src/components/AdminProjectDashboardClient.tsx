@@ -591,79 +591,74 @@ export default function AdminProjectDashboardClient({
       });
     }
 
-    const laporanList = [...(proj.laporanHarian ?? [])].sort(
-      (a: any, b: any) => {
-        const tA = new Date(a?.tanggalLaporan || a?.createdAt || 0).getTime();
-        const tB = new Date(b?.tanggalLaporan || b?.createdAt || 0).getTime();
-        return tB - tA;
-      },
-    );
+    // ================= HISTORY LAPORAN PER TEKNISI / DIVISI (MODEL EXCEL) =================
+    const allLaporan = [...(proj.laporanHarian ?? [])];
 
-    const afterTekY = (doc as any).lastAutoTable?.finalY || 170;
+    const getTime = (d: any) => {
+      const dt = new Date(d || 0);
+      return Number.isNaN(dt.getTime()) ? 0 : dt.getTime();
+    };
 
-    if (laporanList.length > 0) {
-      const historyRows = laporanList.map((lap: any, idx: number) => {
-        const assignment = teknisiList.find(
-          (t: any) => t.teknisiId === lap.teknisiId,
-        );
-        const divisiLabel =
-          assignment?.divisi || lap.divisi || lap.teknisi?.divisi || "-";
-        const teknisiNama = lap.teknisi?.nama || "-";
+    const getDayDiff = (startTime: number, currentTime: number) => {
+      if (!startTime || !currentTime) return 1;
+      const start = new Date(startTime);
+      const curr = new Date(currentTime);
+      start.setHours(0, 0, 0, 0);
+      curr.setHours(0, 0, 0, 0);
+      const diffMs = curr.getTime() - start.getTime();
+      return Math.max(1, Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1);
+    };
 
-        const completedDetails = (lap.detailPekerjaan ?? [])
-          .filter((d: any) => d.isCompleted)
-          .map(
-            (d: any) =>
-              d.masterPekerjaan?.namaTugas ||
-              d.masterPekerjaan?.nama ||
-              d.namaPekerjaan ||
-              "Pekerjaan",
-          );
+    const laporanByTeknisi = new Map<string, any[]>();
+    allLaporan.forEach((lap: any) => {
+      const key = String(lap.teknisiId || lap.teknisi?.id || "unknown");
+      if (!laporanByTeknisi.has(key)) {
+        laporanByTeknisi.set(key, []);
+      }
+      laporanByTeknisi.get(key)!.push(lap);
+    });
 
-        const pekerjaanText =
-          completedDetails.length > 0
-            ? completedDetails.join(", ")
-            : lap.catatan || lap.catatanLaporan || lap.keterangan || "-";
+    const orderedGroups: {
+      teknisiNama: string;
+      divisiLabel: string;
+      username: string;
+      items: any[];
+    }[] = [];
 
-        return [
-          idx + 1,
-          formatDateId(lap.tanggalLaporan || lap.createdAt),
-          `${divisiLabel} (${teknisiNama})`,
-          pekerjaanText,
-        ];
+    teknisiList.forEach((t: any) => {
+      const key = String(t.teknisiId || t.teknisi?.id || "");
+      const items = laporanByTeknisi.get(key) || [];
+      if (items.length > 0) {
+        orderedGroups.push({
+          teknisiNama: t.teknisi?.nama || "-",
+          divisiLabel: String(
+            t.divisi || t.teknisi?.divisi || "-",
+          ).toUpperCase(),
+          username: t.teknisi?.username ? `@${t.teknisi.username}` : "-",
+          items,
+        });
+        laporanByTeknisi.delete(key);
+      }
+    });
+
+    laporanByTeknisi.forEach((items) => {
+      const first = items[0];
+      orderedGroups.push({
+        teknisiNama: first?.teknisi?.nama || "-",
+        divisiLabel: String(
+          first?.divisi || first?.teknisi?.divisi || "-",
+        ).toUpperCase(),
+        username: first?.teknisi?.username ? `@${first.teknisi.username}` : "-",
+        items,
       });
+    });
 
+    let currentY = ((doc as any).lastAutoTable?.finalY || 170) + 10;
+
+    if (orderedGroups.length === 0) {
       autoTable(doc, {
-        startY: afterTekY + 8,
-        head: [
-          ["No", "Tanggal Laporan", "Divisi & Teknisi", "Rincian Pekerjaan"],
-        ],
-        body: historyRows,
-        styles: {
-          fontSize: 8.5,
-          cellPadding: 2.2,
-          textColor: [30, 30, 30],
-        },
-        headStyles: {
-          fillColor: [80, 0, 16],
-          textColor: [255, 255, 255],
-          fontStyle: "bold",
-        },
-        alternateRowStyles: {
-          fillColor: [250, 245, 246],
-        },
-        columnStyles: {
-          0: { halign: "center", cellWidth: 10 },
-          1: { cellWidth: 28 },
-          2: { cellWidth: 44 },
-        },
-      });
-    } else {
-      autoTable(doc, {
-        startY: afterTekY + 8,
-        head: [
-          ["No", "Tanggal Laporan", "Divisi & Teknisi", "Rincian Pekerjaan"],
-        ],
+        startY: currentY,
+        head: [["NO", "TANGGAL", "HARI KE-", "KETERANGAN"]],
         body: [["-", "-", "-", "Belum ada history laporan pekerjaan."]],
         styles: { fontSize: 8.5, cellPadding: 2.5 },
         headStyles: {
@@ -671,6 +666,96 @@ export default function AdminProjectDashboardClient({
           textColor: [255, 255, 255],
           fontStyle: "bold",
         },
+      });
+    } else {
+      orderedGroups.forEach((group, gIdx) => {
+        const sortedItems = [...group.items].sort(
+          (a: any, b: any) =>
+            getTime(a?.tanggalLaporan || a?.createdAt) -
+            getTime(b?.tanggalLaporan || b?.createdAt),
+        );
+
+        const startDateRaw =
+          sortedItems[0]?.tanggalLaporan || sortedItems[0]?.createdAt;
+        const startTime = getTime(startDateRaw);
+
+        if (currentY > 245) {
+          doc.addPage();
+          currentY = 18;
+        }
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(10.5);
+        doc.setTextColor(128, 0, 32);
+        doc.text(
+          `${gIdx + 1}. DIVISI ${group.divisiLabel} — ${group.teknisiNama} (${group.username})`,
+          14,
+          currentY,
+        );
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+        doc.setTextColor(80, 80, 80);
+        doc.text(
+          `Mulai Laporan: ${formatDateId(startDateRaw)}   |   Total Laporan: ${sortedItems.length} Hari`,
+          14,
+          currentY + 5,
+        );
+
+        const rows = sortedItems.map((lap: any, idx: number) => {
+          const lapTime = getTime(lap?.tanggalLaporan || lap?.createdAt);
+          const hariKe = getDayDiff(startTime, lapTime);
+
+          const completedDetails = (lap.detailPekerjaan ?? [])
+            .filter((d: any) => d.isCompleted)
+            .map(
+              (d: any) =>
+                d.masterPekerjaan?.namaTugas ||
+                d.masterPekerjaan?.nama ||
+                d.namaPekerjaan ||
+                "Pekerjaan",
+            );
+
+          const pekerjaanText =
+            completedDetails.length > 0
+              ? completedDetails.join(", ")
+              : lap.catatan || lap.catatanLaporan || lap.keterangan || "-";
+
+          return [
+            idx + 1,
+            formatDateId(lap.tanggalLaporan || lap.createdAt),
+            hariKe,
+            pekerjaanText,
+          ];
+        });
+
+        autoTable(doc, {
+          startY: currentY + 8,
+          head: [["NO", "TANGGAL", "HARI KE-", "KETERANGAN"]],
+          body: rows,
+          styles: {
+            fontSize: 8.2,
+            cellPadding: 2.2,
+            textColor: [30, 30, 30],
+            valign: "top",
+          },
+          headStyles: {
+            fillColor: [128, 0, 32],
+            textColor: [255, 255, 255],
+            fontStyle: "bold",
+            halign: "center",
+          },
+          alternateRowStyles: {
+            fillColor: [250, 245, 246],
+          },
+          columnStyles: {
+            0: { halign: "center", cellWidth: 10 },
+            1: { halign: "center", cellWidth: 26 },
+            2: { halign: "center", cellWidth: 18, fontStyle: "bold" },
+          },
+        });
+
+        currentY = ((doc as any).lastAutoTable?.finalY || currentY + 20) + 12;
       });
     }
 
