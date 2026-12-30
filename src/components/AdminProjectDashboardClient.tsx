@@ -26,7 +26,6 @@ import { selesaikanProjectAction } from "@/app/admin/project/actions";
 
 type FilterStatus = "ALL" | "AKTIF" | "TIDAK_AKTIF" | "SELESAI";
 type SortMode = "PRIORITY_ACTIVE" | "PROGRESS_DESC" | "DEADLINE_ASC";
-type BaseDivision = "ELECTRICAL" | "VENTILASI" | "CAGES";
 
 interface ActiveAssignment {
   projectId: string;
@@ -38,7 +37,7 @@ interface ModuleProgressItem {
   label: string;
   progress: number;
   isCustom: boolean;
-  baseDivisi: BaseDivision;
+  baseDivisi: "ELECTRICAL" | "VENTILASI" | "CAGES";
 }
 
 interface TeknisiAssignmentSummary {
@@ -67,7 +66,7 @@ interface EnrichedProject {
   targetDate: any;
 }
 
-function normalize(value: unknown): string {
+function normalize(value: unknown) {
   return String(value ?? "")
     .trim()
     .toUpperCase();
@@ -80,7 +79,7 @@ function parseCustomSubCategory(subKategori: unknown): string | null {
   return parts[1] || null;
 }
 
-function toBaseDivisi(raw: unknown): BaseDivision {
+function toBaseDivisi(raw: unknown): "ELECTRICAL" | "VENTILASI" | "CAGES" {
   const upper = normalize(raw);
   if (upper.includes("CAGE")) return "CAGES";
   if (upper.includes("VENT")) return "VENTILASI";
@@ -118,7 +117,7 @@ function resolveProjectCategory(
 function getDisplayStatusLabel(
   proj: any,
   category: "AKTIF" | "TIDAK_AKTIF" | "SELESAI",
-): string {
+) {
   if (category === "SELESAI") {
     return proj?.status ? String(proj.status) : "Selesai";
   }
@@ -148,7 +147,7 @@ function calculateProjectProgress(project: any) {
       key: string;
       label: string;
       isCustom: boolean;
-      baseDivisi: BaseDivision;
+      baseDivisi: "ELECTRICAL" | "VENTILASI" | "CAGES";
       taskIds: Set<string>;
     }
   >();
@@ -221,7 +220,7 @@ function calculateProjectProgress(project: any) {
     },
   );
 
-  const baseSum: Record<BaseDivision, number[]> = {
+  const baseSum: Record<"ELECTRICAL" | "VENTILASI" | "CAGES", number[]> = {
     ELECTRICAL: [],
     VENTILASI: [],
     CAGES: [],
@@ -252,7 +251,7 @@ function calculateProjectProgress(project: any) {
   };
 }
 
-function formatDateId(dateInput: unknown): string {
+function formatDateId(dateInput: unknown) {
   if (!dateInput) return "-";
   const d = new Date(String(dateInput));
   if (Number.isNaN(d.getTime())) return "-";
@@ -873,18 +872,12 @@ export default function AdminProjectDashboardClient({
     const canComplete = isAktif && progress.total === 100;
     const isCompleting = completingProjectId === proj.id;
 
-    const displayedModules =
-      progress.modules.length > 0
-        ? progress.modules
-        : [
-            {
-              key: "DEFAULT",
-              label: "Modul Aktif",
-              progress: progress.total,
-              isCustom: false,
-              baseDivisi: "ELECTRICAL" as const,
-            },
-          ];
+    const gridColsClass =
+      progress.modules.length <= 1
+        ? "grid-cols-1"
+        : progress.modules.length === 2
+          ? "grid-cols-2"
+          : "grid-cols-3";
 
     return (
       <div
@@ -931,77 +924,61 @@ export default function AdminProjectDashboardClient({
           </p>
         </div>
 
-        {/* KOLOM 2 — AKUMULASI PROGRESS (STYLE MENGIKUTI DETAIL) */}
-        <div className="flex-1 rounded-[20px] sm:rounded-[24px] border border-gray-200/80 bg-white p-3.5 sm:p-4 shadow-2xs">
-          <div className="flex flex-col sm:flex-row items-stretch gap-3">
-            <div
-              className={`flex items-center gap-3 rounded-2xl border px-4 py-3 shrink-0 ${
-                isFullProgress
-                  ? "border-emerald-200/80 bg-emerald-50/70"
-                  : "border-rose-100 bg-rose-50/60"
-              }`}
-            >
-              <div
-                className={`flex h-9 w-9 items-center justify-center rounded-xl text-white shadow-xs ${
-                  isFullProgress ? "bg-emerald-600" : "bg-[#800020]"
+        {/* KOLOM 2 — AKUMULASI PROGRESS DINAMIS */}
+        <div className="flex-1 rounded-[20px] sm:rounded-[24px] border border-gray-100 bg-gray-50/70 p-3.5 sm:p-4">
+          <div className="space-y-2.5 sm:space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-gray-500">
+                Akumulasi Progress ({progress.modules.length || 1} Modul)
+              </span>
+              <span
+                className={`text-xs font-black ${
+                  isFullProgress ? "text-emerald-700" : "text-[#800020]"
                 }`}
               >
-                <CheckCircle2 className="h-4 w-4" />
-              </div>
-              <div>
-                <span className="block text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-gray-500">
-                  Total Akumulasi
-                </span>
-                <span
-                  className={`text-lg sm:text-xl font-black leading-tight ${
-                    isFullProgress ? "text-emerald-700" : "text-[#800020]"
-                  }`}
-                >
-                  {progress.total}%
-                </span>
-              </div>
+                {progress.total}%
+              </span>
             </div>
 
-            <div
-              className={`flex-1 grid gap-2.5 ${
-                displayedModules.length <= 1
-                  ? "grid-cols-1"
-                  : displayedModules.length === 2
-                    ? "grid-cols-1 sm:grid-cols-2"
-                    : "grid-cols-1 sm:grid-cols-3"
-              }`}
-            >
-              {displayedModules.map((mod) => {
-                const modDone = mod.progress >= 100 || isSelesai;
-                return (
-                  <div
-                    key={mod.key}
-                    className="flex flex-col justify-between rounded-2xl border border-gray-200/75 bg-gray-50/70 px-3.5 py-2.5 min-w-0"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide text-gray-700 truncate">
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-gray-200/80">
+              <div
+                className={`h-full rounded-full transition-all duration-700 ${
+                  isFullProgress
+                    ? "bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500"
+                    : "bg-gradient-to-r from-[#800020] via-[#950025] to-[#b00030]"
+                }`}
+                style={{ width: `${progress.total}%` }}
+              />
+            </div>
+
+            {progress.modules.length > 0 && (
+              <div
+                className={`grid ${gridColsClass} gap-2 border-t border-gray-200/60 pt-2.5 sm:pt-3`}
+              >
+                {progress.modules.map((mod) => (
+                  <div key={mod.key} className="space-y-1 min-w-0">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[9px] sm:text-[10px] font-semibold text-gray-500 truncate">
                         {mod.label}
                       </span>
-                      <span
-                        className={`text-xs font-black shrink-0 ${
-                          modDone ? "text-emerald-700" : "text-[#800020]"
-                        }`}
-                      >
+                      <span className="text-[9px] sm:text-[10px] font-black text-gray-800 shrink-0">
                         {mod.progress}%
                       </span>
                     </div>
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-gray-200">
+                    <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
                       <div
-                        className={`h-full rounded-full transition-all duration-500 ${
-                          modDone ? "bg-emerald-600" : "bg-[#800020]"
+                        className={`h-full rounded-full ${
+                          mod.progress >= 100
+                            ? "bg-emerald-500"
+                            : "bg-[#800020]"
                         }`}
-                        style={{ width: `${Math.min(100, mod.progress)}%` }}
+                        style={{ width: `${mod.progress}%` }}
                       />
                     </div>
                   </div>
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
