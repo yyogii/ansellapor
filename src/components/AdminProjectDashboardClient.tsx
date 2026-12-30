@@ -929,7 +929,7 @@ export default function AdminProjectDashboardClient({
           <div className="space-y-2.5 sm:space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-gray-500">
-                Akumulasi Progress ({progress.modules.length || 1} Modul)
+                Akumulasi Progress
               </span>
               <span
                 className={`text-xs font-black ${
