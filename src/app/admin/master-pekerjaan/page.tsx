@@ -67,7 +67,37 @@ function normalizeLabel(value: string): string {
     .trim()
     .toUpperCase()
     .replace(/\s+/g, "_")
-    .replace(/[^A-Z0-9_]/g, "");
+    .replace(/[^A-Z0-9_:]/g, "");
+}
+
+function encodeCustomCategorySub(
+  categoryName: string,
+  subName?: string,
+): string {
+  const cat = normalizeLabel(categoryName).replace(/:/g, "");
+  const sub = normalizeLabel(subName || "").replace(/:/g, "");
+  if (!cat) return sub || "";
+  return sub ? `CAT:${cat}:${sub}` : `CAT:${cat}`;
+}
+
+function decodeSubKategori(raw: string | null | undefined): {
+  isCustomCategory: boolean;
+  customCategory: string | null;
+  subLabel: string | null;
+} {
+  const clean = normalizeLabel(raw || "");
+  if (!clean) {
+    return { isCustomCategory: false, customCategory: null, subLabel: null };
+  }
+  if (clean.startsWith("CAT:")) {
+    const parts = clean.split(":").filter(Boolean);
+    return {
+      isCustomCategory: true,
+      customCategory: parts[1] || null,
+      subLabel: parts[2] || null,
+    };
+  }
+  return { isCustomCategory: false, customCategory: null, subLabel: clean };
 }
 
 function isReservedSubLabel(sub: string, kategori?: string): boolean {
@@ -87,18 +117,29 @@ async function handleCreateOrUpdate(formData: FormData) {
   const namaTugas = String(formData.get("namaTugas") || "").trim();
   const hiddenKat = String(formData.get("hiddenKat") || "").trim();
 
-  const rawSource =
-    kategoriSelect === "__NEW__" ? kategoriBaru || "SERVICE" : kategoriSelect;
+  const isNewCat = kategoriSelect === "__NEW__";
+  const rawSource = isNewCat ? kategoriBaru || "SERVICE" : kategoriSelect;
   const kategoriEnum = toEnumKategori(rawSource);
 
-  const labelBaru =
-    kategoriSelect === "__NEW__" ? normalizeLabel(kategoriBaru) : "";
-  const subClean = normalizeLabel(subKategoriInput);
-  const candidateSub =
-    subClean || (labelBaru && labelBaru !== kategoriEnum ? labelBaru : "");
-  const subKategori = isReservedSubLabel(candidateSub, kategoriEnum)
-    ? null
-    : candidateSub;
+  const labelBaru = isNewCat
+    ? normalizeLabel(kategoriBaru || "SERVICE").replace(/:/g, "")
+    : "";
+  const subClean = normalizeLabel(subKategoriInput).replace(/:/g, "");
+
+  let subKategori: string | null = null;
+  if (isNewCat && labelBaru) {
+    subKategori = encodeCustomCategorySub(labelBaru, subClean || undefined);
+  } else {
+    const existingDecoded = decodeSubKategori(subKategoriInput);
+    if (existingDecoded.isCustomCategory && existingDecoded.customCategory) {
+      subKategori = encodeCustomCategorySub(
+        existingDecoded.customCategory,
+        existingDecoded.subLabel || undefined,
+      );
+    } else if (!isReservedSubLabel(subClean, kategoriEnum)) {
+      subKategori = subClean || null;
+    }
+  }
 
   if (!namaTugas) {
     redirect(
@@ -142,6 +183,7 @@ async function handleCreateOrUpdate(formData: FormData) {
     .filter((s) => s && s !== kategoriEnum && s !== labelBaru);
 
   revalidatePath("/admin/master-pekerjaan");
+  revalidatePath("/admin/project/tambah");
   redirect(
     remainingHidden.length > 0
       ? `/admin/master-pekerjaan?hiddenKat=${encodeURIComponent(remainingHidden.join(","))}`
@@ -162,6 +204,7 @@ async function handleDelete(formData: FormData) {
   }
 
   revalidatePath("/admin/master-pekerjaan");
+  revalidatePath("/admin/project/tambah");
   redirect(
     hiddenKat
       ? `/admin/master-pekerjaan?hiddenKat=${encodeURIComponent(hiddenKat)}`
@@ -171,13 +214,22 @@ async function handleDelete(formData: FormData) {
 
 async function handleDeleteCustomSection(formData: FormData) {
   "use server";
-  const label = normalizeLabel(String(formData.get("label") || ""));
+  const label = normalizeLabel(String(formData.get("label") || "")).replace(
+    /:/g,
+    "",
+  );
   const currentHidden = String(formData.get("hiddenKat") || "");
   if (!label) return;
 
   try {
     await db.masterPekerjaanGlobal.deleteMany({
-      where: { subKategori: label },
+      where: {
+        OR: [
+          { subKategori: label },
+          { subKategori: `CAT:${label}` },
+          { subKategori: { startsWith: `CAT:${label}:` } },
+        ],
+      },
     });
   } catch (err) {
     console.error("Gagal menghapus bagian custom:", err);
@@ -192,6 +244,7 @@ async function handleDeleteCustomSection(formData: FormData) {
   hiddenSet.add(label);
 
   revalidatePath("/admin/master-pekerjaan");
+  revalidatePath("/admin/project/tambah");
   redirect(
     `/admin/master-pekerjaan?hiddenKat=${encodeURIComponent(Array.from(hiddenSet).join(","))}`,
   );
@@ -286,9 +339,9 @@ export default async function MasterPekerjaanPage({
   };
 
   ventilasiTasks.forEach((task) => {
-    const sub = task.subKategori
-      ? normalizeLabel(String(task.subKategori))
-      : "LAINNYA";
+    const decoded = decodeSubKategori(task.subKategori);
+    if (decoded.isCustomCategory) return;
+    const sub = decoded.subLabel || "LAINNYA";
     if (!ventilasiSubGroups[sub]) {
       ventilasiSubGroups[sub] = [];
     }
@@ -299,7 +352,13 @@ export default async function MasterPekerjaanPage({
     new Set(
       pekerjaanList
         .map((item) => {
-          const sub = normalizeLabel(String(item.subKategori || ""));
+          const decoded = decodeSubKategori(item.subKategori);
+          if (decoded.isCustomCategory && decoded.customCategory) {
+            return hiddenKatSet.has(decoded.customCategory)
+              ? ""
+              : decoded.customCategory;
+          }
+          const sub = decoded.subLabel || "";
           if (isReservedSubLabel(sub, String(item.kategori || ""))) return "";
           if (hiddenKatSet.has(sub)) return "";
           return sub;
@@ -308,14 +367,28 @@ export default async function MasterPekerjaanPage({
     ),
   );
 
+  const editingDecoded = editingItem
+    ? decodeSubKategori(editingItem.subKategori)
+    : null;
+
   const defaultKategori: string = editingItem
-    ? String(editingItem.kategori)
+    ? editingDecoded?.isCustomCategory
+      ? "__NEW__"
+      : String(editingItem.kategori)
     : isNewCategoryMode
       ? "__NEW__"
       : toEnumKategori(modalKat || "ELECTRICAL");
 
+  const defaultKategoriBaru = editingDecoded?.isCustomCategory
+    ? editingDecoded.customCategory || ""
+    : isNewCategoryMode
+      ? modalKat || "SERVICE"
+      : "";
+
   const defaultSubKategori = editingItem
-    ? editingItem.subKategori || ""
+    ? editingDecoded?.isCustomCategory
+      ? editingDecoded.subLabel || ""
+      : editingItem.subKategori || ""
     : modalSub || "";
 
   const hiddenQuerySuffix = hiddenKatParam
@@ -340,7 +413,7 @@ export default async function MasterPekerjaanPage({
               </h1>
               <p className="text-xs sm:text-sm text-rose-100/80 max-w-xl font-medium leading-relaxed">
                 Kelola daftar standar pekerjaan sesuai enum database, dengan
-                dukungan label custom di sub-kategori.
+                dukungan kategori custom (prefix CAT:) di sub-kategori.
               </p>
             </div>
           </div>
@@ -724,11 +797,14 @@ export default async function MasterPekerjaanPage({
         </div>
       </div>
 
-      {/* BAGIAN CUSTOM (SERVICE, PENDAMPINGAN, LANSIR_BARANG, DLL. DARI subKategori) */}
+      {/* BAGIAN CUSTOM (SERVICE, PENDAMPINGAN, LANSIR_BARANG, DLL.) */}
       {customSubSections.map((label) => {
-        const tasks = pekerjaanList.filter(
-          (item) => normalizeLabel(String(item.subKategori || "")) === label,
-        );
+        const tasks = pekerjaanList.filter((item) => {
+          const decoded = decodeSubKategori(item.subKategori);
+          return decoded.isCustomCategory
+            ? decoded.customCategory === label
+            : decoded.subLabel === label;
+        });
 
         return (
           <details
@@ -756,7 +832,7 @@ export default async function MasterPekerjaanPage({
 
               <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
                 <Link
-                  href={`/admin/master-pekerjaan?modal=open&kat=ELECTRICAL&sub=${encodeURIComponent(label)}${hiddenQuerySuffix}`}
+                  href={`/admin/master-pekerjaan?modal=open&newKat=1&kat=${encodeURIComponent(label)}${hiddenQuerySuffix}`}
                   className="flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-[#800020] hover:bg-[#600018] text-white font-bold text-[11px] shadow-xs transition-all"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -916,20 +992,20 @@ export default async function MasterPekerjaanPage({
                     </option>
                   ))}
                   <option value="__NEW__">
-                    + Label Baru (Simpan ke Sub-Kategori)
+                    + Kategori Custom (Prefix CAT: di Sub-Kategori)
                   </option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-gray-700 font-bold mb-1.5">
-                  Nama Label Baru (jika pilih + Label Baru)
+                  Nama Kategori Custom (jika pilih + Kategori Custom)
                 </label>
                 <input
                   type="text"
                   name="kategoriBaru"
-                  defaultValue={isNewCategoryMode ? modalKat || "SERVICE" : ""}
-                  placeholder="Contoh: SERVICE, LANSIR_BARANG..."
+                  defaultValue={defaultKategoriBaru}
+                  placeholder="Contoh: PENDAMPINGAN, SERVICE..."
                   className="w-full px-4 py-3 bg-gray-50/50 hover:bg-white border border-gray-200 rounded-2xl text-gray-900 font-medium placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#800020] transition-all uppercase"
                 />
               </div>
@@ -942,7 +1018,7 @@ export default async function MasterPekerjaanPage({
                   type="text"
                   name="subKategori"
                   defaultValue={defaultSubKategori}
-                  placeholder="Contoh: COOLINGPAD, KIPAS, SERVICE..."
+                  placeholder="Contoh: COOLINGPAD, KIPAS, UMUM..."
                   className="w-full px-4 py-3 bg-gray-50/50 hover:bg-white border border-gray-200 rounded-2xl text-gray-900 font-medium placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#800020] transition-all uppercase"
                 />
               </div>
@@ -957,7 +1033,7 @@ export default async function MasterPekerjaanPage({
                   defaultValue={editingItem?.namaTugas || ""}
                   required
                   autoFocus
-                  placeholder="Contoh: Service Blower / Pembersihan Panel..."
+                  placeholder="Contoh: Pendampingan / Service Blower..."
                   className="w-full px-4 py-3 bg-gray-50/50 hover:bg-white border border-gray-200 rounded-2xl text-gray-900 font-medium placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#800020] transition-all"
                 />
               </div>
