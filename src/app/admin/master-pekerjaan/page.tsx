@@ -2,7 +2,6 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-type KategoriPekerjaan = "ELECTRICAL" | "CAGES" | "VENTILASI";
 import {
   CheckSquare,
   Plus,
@@ -21,6 +20,8 @@ import {
   Wrench,
   FolderPlus,
 } from "lucide-react";
+
+type KategoriPekerjaan = "ELECTRICAL" | "CAGES" | "VENTILASI";
 
 export const dynamic = "force-dynamic";
 
@@ -323,12 +324,17 @@ export default async function MasterPekerjaanPage({
       .filter(Boolean),
   );
 
+  const isCustomRow = (item: any) =>
+    decodeSubKategori(item.subKategori).isCustomCategory;
+
   const electricalTasks = pekerjaanList.filter(
-    (item) => item.kategori === "ELECTRICAL",
+    (item) => item.kategori === "ELECTRICAL" && !isCustomRow(item),
   );
-  const cagesTasks = pekerjaanList.filter((item) => item.kategori === "CAGES");
+  const cagesTasks = pekerjaanList.filter(
+    (item) => item.kategori === "CAGES" && !isCustomRow(item),
+  );
   const ventilasiTasks = pekerjaanList.filter(
-    (item) => item.kategori === "VENTILASI",
+    (item) => item.kategori === "VENTILASI" && !isCustomRow(item),
   );
 
   const ventilasiSubGroups: Record<string, typeof pekerjaanList> = {
