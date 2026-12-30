@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import TambahProjectFormClient, {
   type ActiveTeknisiProjectInfo,
   type CustomKategoriModulOption,
+  type DivisiKey,
 } from "./TambahProjectFormClient";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,18 @@ function parseCustomCategoryLabel(
   if (!clean.startsWith("CAT:")) return null;
   const parts = clean.split(":").filter(Boolean);
   return parts[1] || null;
+}
+
+function toDivisiKey(raw: string | null | undefined): DivisiKey {
+  const upper = String(raw || "")
+    .trim()
+    .toUpperCase();
+  if (upper === "CAGES" || upper === "VENTILASI" || upper === "ELECTRICAL") {
+    return upper;
+  }
+  if (upper.includes("CAGE") || upper.includes("KANDANG")) return "CAGES";
+  if (upper.includes("VENT") || upper.includes("KIPAS")) return "VENTILASI";
+  return "ELECTRICAL";
 }
 
 export default async function TambahProjectPage({
@@ -40,30 +53,40 @@ export default async function TambahProjectPage({
     (t) => t.divisi === "ELECTRICAL",
   );
 
-  // Ambil kategori pekerjaan baru dari Master Pekerjaan Global (format CAT:<NAMA>)
+  // Ambil kategori pekerjaan baru + keterkaitan tim teknisinya dari Master Pekerjaan Global
   let customKategoriItems: CustomKategoriModulOption[] = [];
   try {
     const masterRows = await db.masterPekerjaanGlobal.findMany({
       where: {
         subKategori: { startsWith: "CAT:" },
       },
-      select: { subKategori: true },
+      select: { kategori: true, subKategori: true },
     });
 
-    const countMap = new Map<string, number>();
+    const groupedMap = new Map<
+      string,
+      { taskCount: number; baseDivisi: DivisiKey }
+    >();
+
     for (const row of masterRows) {
       const label = parseCustomCategoryLabel(row.subKategori);
       if (!label) continue;
-      countMap.set(label, (countMap.get(label) ?? 0) + 1);
+      const divisi = toDivisiKey(row.kategori);
+      const prev = groupedMap.get(label);
+      groupedMap.set(label, {
+        taskCount: (prev?.taskCount ?? 0) + 1,
+        baseDivisi: prev?.baseDivisi ?? divisi,
+      });
     }
 
-    customKategoriItems = Array.from(countMap.entries())
+    customKategoriItems = Array.from(groupedMap.entries())
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([label, taskCount]) => ({
+      .map(([label, info]) => ({
         id: `CUSTOM:${label}`,
         label,
-        desc: `Master pekerjaan (${taskCount} tugas)`,
-        taskCount,
+        desc: `Master pekerjaan (${info.taskCount} tugas)`,
+        taskCount: info.taskCount,
+        baseDivisi: info.baseDivisi,
       }));
   } catch (err) {
     console.error("Gagal memuat kategori master tambahan:", err);
