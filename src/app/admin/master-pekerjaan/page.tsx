@@ -24,7 +24,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const ENUM_CATEGORIES: KategoriPekerjaan[] = [
+const STANDARD_CATEGORIES: KategoriPekerjaan[] = [
   "ELECTRICAL",
   "CAGES",
   "VENTILASI",
@@ -44,7 +44,7 @@ const RESERVED_SUB_LABELS = new Set([
   "LAINNYA",
 ]);
 
-function toEnumKategori(raw: string): KategoriPekerjaan {
+function toBaseCategory(raw: string): KategoriPekerjaan {
   const upper = raw.trim().toUpperCase();
   if (upper === "ELECTRICAL" || upper === "CAGES" || upper === "VENTILASI") {
     return upper;
@@ -119,7 +119,7 @@ async function handleCreateOrUpdate(formData: FormData) {
 
   const isNewCat = kategoriSelect === "__NEW__";
   const rawSource = isNewCat ? kategoriBaru || "SERVICE" : kategoriSelect;
-  const kategoriEnum = toEnumKategori(rawSource);
+  const kategoriBase = toBaseCategory(rawSource);
 
   const labelBaru = isNewCat
     ? normalizeLabel(kategoriBaru || "SERVICE").replace(/:/g, "")
@@ -136,7 +136,7 @@ async function handleCreateOrUpdate(formData: FormData) {
         existingDecoded.customCategory,
         existingDecoded.subLabel || undefined,
       );
-    } else if (!isReservedSubLabel(subClean, kategoriEnum)) {
+    } else if (!isReservedSubLabel(subClean, kategoriBase)) {
       subKategori = subClean || null;
     }
   }
@@ -154,7 +154,7 @@ async function handleCreateOrUpdate(formData: FormData) {
       await db.masterPekerjaanGlobal.update({
         where: { id },
         data: {
-          kategori: kategoriEnum,
+          kategori: kategoriBase,
           subKategori,
           namaTugas,
         },
@@ -162,7 +162,7 @@ async function handleCreateOrUpdate(formData: FormData) {
     } else {
       await db.masterPekerjaanGlobal.create({
         data: {
-          kategori: kategoriEnum,
+          kategori: kategoriBase,
           subKategori,
           namaTugas,
         },
@@ -171,7 +171,7 @@ async function handleCreateOrUpdate(formData: FormData) {
   } catch (error) {
     console.error("Gagal menyimpan master pekerjaan:", error);
     redirect(
-      `/admin/master-pekerjaan?modal=open&kat=${encodeURIComponent(kategoriEnum)}&error=save_failed${
+      `/admin/master-pekerjaan?modal=open&kat=${encodeURIComponent(kategoriBase)}&error=save_failed${
         hiddenKat ? `&hiddenKat=${encodeURIComponent(hiddenKat)}` : ""
       }`,
     );
@@ -180,7 +180,7 @@ async function handleCreateOrUpdate(formData: FormData) {
   const remainingHidden = hiddenKat
     .split(",")
     .map((s) => normalizeLabel(s))
-    .filter((s) => s && s !== kategoriEnum && s !== labelBaru);
+    .filter((s) => s && s !== kategoriBase && s !== labelBaru);
 
   revalidatePath("/admin/master-pekerjaan");
   revalidatePath("/admin/project/tambah");
@@ -232,7 +232,7 @@ async function handleDeleteCustomSection(formData: FormData) {
       },
     });
   } catch (err) {
-    console.error("Gagal menghapus bagian custom:", err);
+    console.error("Gagal menghapus bagian kategori:", err);
   }
 
   const hiddenSet = new Set(
@@ -377,7 +377,7 @@ export default async function MasterPekerjaanPage({
       : String(editingItem.kategori)
     : isNewCategoryMode
       ? "__NEW__"
-      : toEnumKategori(modalKat || "ELECTRICAL");
+      : toBaseCategory(modalKat || "ELECTRICAL");
 
   const defaultKategoriBaru = editingDecoded?.isCustomCategory
     ? editingDecoded.customCategory || ""
@@ -412,8 +412,8 @@ export default async function MasterPekerjaanPage({
                 Master Pekerjaan Global
               </h1>
               <p className="text-xs sm:text-sm text-rose-100/80 max-w-xl font-medium leading-relaxed">
-                Kelola daftar standar pekerjaan sesuai enum database, dengan
-                dukungan kategori custom (prefix CAT:) di sub-kategori.
+                Kelola daftar standar pekerjaan dan kategori tambahan (seperti
+                Service, Pendampingan, atau Lansir) untuk semua project teknisi.
               </p>
             </div>
           </div>
@@ -443,7 +443,7 @@ export default async function MasterPekerjaanPage({
               type="text"
               name="search"
               defaultValue={search}
-              placeholder="Cari tugas atau sub-kategori..."
+              placeholder="Cari tugas atau bagian..."
               className="w-full pl-10 pr-4 py-2.5 bg-gray-50/50 hover:bg-white border border-gray-200 rounded-xl text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#800020] transition-all font-medium"
             />
           </div>
@@ -497,7 +497,7 @@ export default async function MasterPekerjaanPage({
               <tr className="border-b border-gray-100 bg-gray-50/50 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
                 <th className="py-3.5 px-6 w-16">No</th>
                 <th className="py-3.5 px-6">Nama Pekerjaan</th>
-                <th className="py-3.5 px-6">Sub-Kategori</th>
+                <th className="py-3.5 px-6">Bagian</th>
                 <th className="py-3.5 px-6 text-center w-28">Aksi</th>
               </tr>
             </thead>
@@ -604,7 +604,7 @@ export default async function MasterPekerjaanPage({
               <tr className="border-b border-gray-100 bg-gray-50/50 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
                 <th className="py-3.5 px-6 w-16">No</th>
                 <th className="py-3.5 px-6">Nama Pekerjaan</th>
-                <th className="py-3.5 px-6">Sub-Kategori</th>
+                <th className="py-3.5 px-6">Bagian</th>
                 <th className="py-3.5 px-6 text-center w-28">Aksi</th>
               </tr>
             </thead>
@@ -682,7 +682,7 @@ export default async function MasterPekerjaanPage({
                 Pekerjaan Ventilasi
               </h2>
               <p className="text-[11px] text-gray-500 font-medium">
-                Daftar pekerjaan kategori Ventilasi berdasarkan sub-kategori.
+                Daftar pekerjaan kategori Ventilasi berdasarkan bagian.
               </p>
             </div>
           </div>
@@ -797,7 +797,7 @@ export default async function MasterPekerjaanPage({
         </div>
       </div>
 
-      {/* BAGIAN CUSTOM (SERVICE, PENDAMPINGAN, LANSIR_BARANG, DLL.) */}
+      {/* BAGIAN TAMBAHAN (SERVICE, PENDAMPINGAN, LANSIR, DLL.) */}
       {customSubSections.map((label) => {
         const tasks = pekerjaanList.filter((item) => {
           const decoded = decodeSubKategori(item.subKategori);
@@ -867,7 +867,7 @@ export default async function MasterPekerjaanPage({
                   <tr className="border-b border-gray-100 bg-gray-50/50 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
                     <th className="py-3.5 px-6 w-16">No</th>
                     <th className="py-3.5 px-6">Nama Pekerjaan</th>
-                    <th className="py-3.5 px-6">Kategori DB</th>
+                    <th className="py-3.5 px-6">Acuan Utama</th>
                     <th className="py-3.5 px-6 text-center w-28">Aksi</th>
                   </tr>
                 </thead>
@@ -973,46 +973,46 @@ export default async function MasterPekerjaanPage({
                 <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-rose-700 font-semibold">
                   {errorCode === "missing_fields"
                     ? "Nama tugas wajib diisi."
-                    : "Gagal menyimpan data ke database."}
+                    : "Gagal menyimpan data."}
                 </div>
               )}
 
               <div>
                 <label className="block text-gray-700 font-bold mb-1.5">
-                  Kategori Enum DB *
+                  Jenis Kategori *
                 </label>
                 <select
                   name="kategoriSelect"
                   defaultValue={defaultKategori}
                   className="w-full px-4 py-3 bg-gray-50/50 hover:bg-white border border-gray-200 rounded-2xl text-gray-900 font-semibold focus:outline-none focus:ring-2 focus:ring-[#800020] transition-all"
                 >
-                  {ENUM_CATEGORIES.map((kat) => (
+                  {STANDARD_CATEGORIES.map((kat) => (
                     <option key={kat} value={kat}>
                       {kat}
                     </option>
                   ))}
                   <option value="__NEW__">
-                    + Kategori Custom (Prefix CAT: di Sub-Kategori)
+                    + Kategori Baru (Misal: SERVICE)
                   </option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-gray-700 font-bold mb-1.5">
-                  Nama Kategori Custom (jika pilih + Kategori Custom)
+                  Nama Kategori Baru
                 </label>
                 <input
                   type="text"
                   name="kategoriBaru"
                   defaultValue={defaultKategoriBaru}
-                  placeholder="Contoh: PENDAMPINGAN, SERVICE..."
+                  placeholder="Contoh: SERVICE, PENDAMPINGAN, LANSIR..."
                   className="w-full px-4 py-3 bg-gray-50/50 hover:bg-white border border-gray-200 rounded-2xl text-gray-900 font-medium placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#800020] transition-all uppercase"
                 />
               </div>
 
               <div>
                 <label className="block text-gray-700 font-bold mb-1.5">
-                  Sub-Kategori (Opsional)
+                  Bagian / Sub-Kategori (Opsional)
                 </label>
                 <input
                   type="text"
