@@ -46,7 +46,7 @@ export default async function AdminProjectPage() {
   > = {};
 
   for (const proj of projects) {
-    if (proj.status !== "Aktif") continue;
+    if (String(proj.status || "").toLowerCase() !== "aktif") continue;
     for (const assign of proj.teknisiList || []) {
       const techId = assign.teknisiId;
       if (!activeAssignmentsByTeknisi[techId]) {
@@ -79,8 +79,8 @@ export default async function AdminProjectPage() {
           </h1>
 
           <p className="max-w-xl text-xs font-medium leading-relaxed text-rose-100/80 sm:text-sm">
-            Kelola seluruh project konstruksi, pemantauan progress divisi, dan
-            penugasan teknisi lapangan dengan mudah.
+            Kelola seluruh project konstruksi, pemantauan progress modul aktif,
+            dan penugasan teknisi lapangan dengan mudah.
           </p>
         </div>
 
