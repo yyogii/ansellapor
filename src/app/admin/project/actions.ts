@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 
 const DIVISIONS = ["Electrical", "Cages", "Ventilasi"] as const;
 
-export function hitungProgressProject(project: {
+function hitungProgressProjectInternal(project: {
   masterPekerjaan?: { id: string; kategori?: string | null }[];
   teknisiList?: { teknisiId: string; divisi?: string | null }[];
   laporanHarian?: {
@@ -81,7 +81,7 @@ export async function selesaikanProjectAction(projectId: string) {
       return { success: true };
     }
 
-    const { totalAccumulated } = hitungProgressProject(project);
+    const { totalAccumulated } = hitungProgressProjectInternal(project);
     if (totalAccumulated < 100) {
       return {
         success: false,
